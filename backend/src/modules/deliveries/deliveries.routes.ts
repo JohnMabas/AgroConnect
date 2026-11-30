@@ -10,8 +10,10 @@ import {
   getDeliveryHistoryHandler,
   getDeliveryLocationHandler,
   getDeliveryLocationHistoryHandler,
+  getDeliverySummaryHandler,
   listDeliveriesHandler,
   reassignTransporterHandler,
+  reportDeliveryProblemHandler,
   updateDeliveryLocationHandler,
   updateDeliveryStatusHandler,
 } from "./deliveries.controller.js";
@@ -41,7 +43,9 @@ export function createDeliveriesRouter(): Router {
 
   router.post("/", deliveryCreateLimiter, createDeliveryHandler);
   router.get("/", listDeliveriesHandler);
+  router.get("/summary", requireRoles("admin"), getDeliverySummaryHandler);
 
+  router.post("/:id/problem", deliveryActionLimiter, reportDeliveryProblemHandler);
   router.get("/:id/history", getDeliveryHistoryHandler);
   router.get("/:id/location/history", getDeliveryLocationHistoryHandler);
   router.get("/:id/location", getDeliveryLocationHandler);

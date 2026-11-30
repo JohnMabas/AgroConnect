@@ -121,3 +121,9 @@ export interface PaginatedDeliveries {
   limit: number;
   total_pages: number;
 }
+
+export interface DeliverySummaryData {
+  total: number;
+  active: number;
+  by_status: Record<DeliveryStatus, number>;
+}

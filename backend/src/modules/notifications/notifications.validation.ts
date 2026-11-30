@@ -16,7 +16,7 @@ export const ListNotificationsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   unread: optionalBooleanQuery,
-  notification_type: z.string().trim().max(60).optional(),
+  notification_type: z.string().trim().max(600).optional(),
 });
 
 export const UpdateNotificationPreferencesSchema = z

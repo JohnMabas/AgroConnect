@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import {
   Op,
   UniqueConstraintError,
+  col,
+  fn,
   type Includeable,
   type InferAttributes,
   type Transaction,
@@ -26,10 +28,12 @@ import {
 import { fromMinorUnits, toMinorUnits } from "../../utils/money.js";
 import { syncOrderStatusForDelivery } from "../orders/orders.service.js";
 import { transporterCoversLocation } from "../transporters/transporters.service.js";
+import { recordAdminAudit } from "../admin/admin.audit.js";
 import type {
   CreateDeliveryInput,
   DeclineDeliveryInput,
   ListDeliveriesQuery,
+  ReportDeliveryProblemInput,
   UpdateDeliveryLocationInput,
   UpdateDeliveryStatusInput,
 } from "./deliveries.validation.js";
@@ -41,6 +45,7 @@ import type {
   DeliveryLocationHistoryData,
   DeliveryLocationPingData,
   DeliveryOrderSummary,
+  DeliverySummaryData,
   PaginatedDeliveries,
   UpdateDeliveryLocationResult,
 } from "./deliveries.types.js";
@@ -62,6 +67,17 @@ const TRACKABLE_DELIVERY_STATUSES: DeliveryStatus[] = [
   "in_transit",
 ];
 const LOCATION_HISTORY_LIMIT = 50;
+const ALL_DELIVERY_STATUSES: DeliveryStatus[] = [
+  "pending",
+  "assigned",
+  "accepted",
+  "picked_up",
+  "in_transit",
+  "delivered",
+  "completed",
+  "cancelled",
+  "failed",
+];
 
 type DeliveryRow = Delivery & {
   order?: Order;
@@ -546,18 +562,28 @@ export async function listDeliveries(
   roles: string[],
   filters: ListDeliveriesQuery,
 ): Promise<PaginatedDeliveries> {
-  const where: WhereOptions = roles.includes("admin")
-    ? {}
-    : {
-        [Op.or]: [
-          { buyer_id: userId },
-          { farmer_id: userId },
-          { transporter_id: userId },
-        ],
-      };
-  const mutableWhere = where as Record<string, unknown>;
-  if (filters.status) mutableWhere.status = filters.status;
-  if (filters.order_id) mutableWhere.order_id = filters.order_id;
+  const clauses: WhereOptions[] = [];
+  if (!roles.includes("admin")) {
+    clauses.push({
+      [Op.or]: [
+        { buyer_id: userId },
+        { farmer_id: userId },
+        { transporter_id: userId },
+      ],
+    });
+  }
+  if (filters.status) clauses.push({ status: filters.status });
+  if (filters.order_id) clauses.push({ order_id: filters.order_id });
+  if (filters.q) {
+    const term = `%${filters.q.replace(/[\\%_]/g, "\\$&")}%`;
+    clauses.push({
+      [Op.or]: [
+        { delivery_reference: { [Op.iLike]: term } },
+        { "$order.order_number$": { [Op.iLike]: term } },
+      ],
+    });
+  }
+  const where: WhereOptions = clauses.length > 0 ? { [Op.and]: clauses } : {};
 
   const { rows, count } = await Delivery.findAndCountAll({
     where,
@@ -585,11 +611,19 @@ export async function listMyDeliveries(
   userId: string,
   filters: ListDeliveriesQuery,
 ): Promise<PaginatedDeliveries> {
-  const where: WhereOptions = {};
-  const mutableWhere = where as Record<string, unknown>;
-  mutableWhere.transporter_id = userId;
-  if (filters.status) mutableWhere.status = filters.status;
-  if (filters.order_id) mutableWhere.order_id = filters.order_id;
+  const clauses: WhereOptions[] = [{ transporter_id: userId }];
+  if (filters.status) clauses.push({ status: filters.status });
+  if (filters.order_id) clauses.push({ order_id: filters.order_id });
+  if (filters.q) {
+    const term = `%${filters.q.replace(/[\\%_]/g, "\\$&")}%`;
+    clauses.push({
+      [Op.or]: [
+        { delivery_reference: { [Op.iLike]: term } },
+        { "$order.order_number$": { [Op.iLike]: term } },
+      ],
+    });
+  }
+  const where: WhereOptions = { [Op.and]: clauses };
 
   const { rows, count } = await Delivery.findAndCountAll({
     where,
@@ -610,6 +644,37 @@ export async function listMyDeliveries(
     page: filters.page,
     limit: filters.limit,
     total_pages: Math.ceil(total / filters.limit),
+  };
+}
+
+/**
+ * Administrative overview of every delivery in the system. Restricted to
+ * administrators by the route layer.
+ */
+export async function getDeliverySummary(): Promise<DeliverySummaryData> {
+  const rows = (await Delivery.findAll({
+    attributes: ["status", [fn("COUNT", col("id")), "count"]],
+    group: ["status"],
+    raw: true,
+  })) as unknown as Array<{ status: string | null; count: string | number }>;
+
+  const byStatus = Object.fromEntries(
+    ALL_DELIVERY_STATUSES.map((status) => [status, 0]),
+  ) as Record<DeliveryStatus, number>;
+
+  let total = 0;
+  for (const row of rows) {
+    const status = (row.status ?? "pending") as DeliveryStatus;
+    const count = Number(row.count) || 0;
+    if (!(status in byStatus)) byStatus[status] = 0;
+    byStatus[status] += count;
+    total += count;
+  }
+
+  return {
+    total,
+    active: byStatus.accepted + byStatus.picked_up + byStatus.in_transit,
+    by_status: byStatus,
   };
 }
 
@@ -696,6 +761,8 @@ export async function assignTransporter(
     );
   }
 
+  let previousTransporterId: string | null = null;
+
   await sequelize.transaction(async (transaction) => {
     const delivery = await Delivery.findByPk(deliveryId, {
       transaction,
@@ -771,7 +838,7 @@ export async function assignTransporter(
     }
 
     const previousStatus = currentStatus;
-    const previousTransporterId = delivery.transporter_id ?? null;
+    previousTransporterId = delivery.transporter_id ?? null;
 
     await delivery.update(
       {
@@ -799,6 +866,18 @@ export async function assignTransporter(
       },
       transaction,
     );
+  });
+
+  await recordAdminAudit({
+    admin_user_id: actorUserId,
+    action: reassign ? "delivery.reassign" : "delivery.assign",
+    entity_type: "delivery",
+    entity_id: deliveryId,
+    result: "assigned",
+    metadata: {
+      transporter_id: transporterId,
+      previous_transporter_id: previousTransporterId,
+    },
   });
 
   return buildDeliveryData(await loadDeliveryRow(deliveryId));
@@ -915,6 +994,59 @@ export async function declineDelivery(
   return buildDeliveryData(await loadDeliveryRow(deliveryId));
 }
 
+const DELIVERY_PROBLEM_LABELS: Record<
+  ReportDeliveryProblemInput["category"],
+  string
+> = {
+  produce_not_received: "Produce not received",
+  damaged_produce: "Damaged produce",
+  wrong_quantity: "Wrong quantity",
+  delayed_delivery: "Delayed delivery",
+  transporter_misconduct: "Transporter misconduct",
+  other: "Other delivery problem",
+};
+
+/**
+ * Record a buyer or farmer delivery problem against the delivery history so
+ * administrators can investigate it from the delivery record.
+ */
+export async function reportDeliveryProblem(
+  userId: string,
+  roles: string[],
+  deliveryId: string,
+  input: ReportDeliveryProblemInput,
+): Promise<DeliveryHistoryEventData> {
+  const delivery = await Delivery.findByPk(deliveryId);
+  if (!delivery) {
+    throw serviceError("Delivery not found.", "NOT_FOUND");
+  }
+  assertCanView(delivery, userId, roles);
+
+  const isParticipant =
+    delivery.buyer_id === userId || delivery.farmer_id === userId;
+  if (!isParticipant && !roles.includes("admin")) {
+    throw serviceError(
+      "Only the buyer or farmer for this delivery can report a problem.",
+      "FORBIDDEN",
+    );
+  }
+
+  return sequelize.transaction(async (transaction) => {
+    const event = await recordDeliveryEvent(
+      deliveryId,
+      "problem_reported",
+      userId,
+      null,
+      null,
+      `${DELIVERY_PROBLEM_LABELS[input.category]}: ${input.description}`,
+      null,
+      { category: input.category, description: input.description },
+      transaction,
+    );
+    return buildHistoryEventData(event);
+  });
+}
+
 interface StatusTransitionRule {
   from: DeliveryStatus[];
   actors: Array<"transporter" | "buyer" | "farmer" | "admin">;
@@ -961,6 +1093,10 @@ export async function updateDeliveryStatus(
   deliveryId: string,
   input: UpdateDeliveryStatusInput,
 ): Promise<DeliveryData> {
+  const isAdminActor = roles.includes("admin");
+  const auditStatus = input.status;
+  const auditReason = input.reason?.trim() ?? null;
+
   await sequelize.transaction(async (transaction) => {
     const delivery = await Delivery.findByPk(deliveryId, {
       transaction,
@@ -1080,6 +1216,18 @@ export async function updateDeliveryStatus(
       );
     }
   });
+
+  if (isAdminActor) {
+    await recordAdminAudit({
+      admin_user_id: userId,
+      action: "delivery.status",
+      entity_type: "delivery",
+      entity_id: deliveryId,
+      reason: auditReason,
+      result: auditStatus,
+      metadata: { status: auditStatus },
+    });
+  }
 
   return buildDeliveryData(await loadDeliveryRow(deliveryId));
 }

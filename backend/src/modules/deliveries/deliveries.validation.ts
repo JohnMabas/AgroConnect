@@ -91,6 +91,7 @@ export const ListDeliveriesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   status: deliveryStatus.optional(),
   order_id: uuid.optional(),
+  q: z.string().trim().min(1).max(120).optional(),
   sort: z.enum(["newest", "oldest"]).default("newest"),
 });
 
@@ -159,6 +160,22 @@ export const DeclineDeliverySchema = z.object({
     .optional(),
 });
 
+export const ReportDeliveryProblemSchema = z.object({
+  category: z.enum([
+    "produce_not_received",
+    "damaged_produce",
+    "wrong_quantity",
+    "delayed_delivery",
+    "transporter_misconduct",
+    "other",
+  ]),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Describe the problem in at least 10 characters.")
+    .max(2000, "Description must be at most 2000 characters."),
+});
+
 export const DeliveryIdSchema = uuid;
 
 export type CreateDeliveryInput = z.infer<typeof CreateDeliverySchema>;
@@ -173,3 +190,6 @@ export type UpdateDeliveryLocationInput = z.infer<
   typeof UpdateDeliveryLocationSchema
 >;
 export type DeclineDeliveryInput = z.infer<typeof DeclineDeliverySchema>;
+export type ReportDeliveryProblemInput = z.infer<
+  typeof ReportDeliveryProblemSchema
+>;

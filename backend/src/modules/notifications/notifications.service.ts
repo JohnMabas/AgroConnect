@@ -549,7 +549,15 @@ export async function listNotifications(
     conditions.push({ is_read: false });
   }
   if (query.notification_type) {
-    conditions.push({ notification_type: query.notification_type });
+    const types = query.notification_type
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0)
+      .slice(0, 60);
+    conditions.push({
+      notification_type:
+        types.length === 1 ? types[0] : { [Op.in]: types },
+    });
   }
 
   const { rows, count } = await Notification.findAndCountAll({

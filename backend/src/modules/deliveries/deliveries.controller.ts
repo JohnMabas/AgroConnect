@@ -7,6 +7,7 @@ import {
   DeclineDeliverySchema,
   DeliveryIdSchema,
   ListDeliveriesQuerySchema,
+  ReportDeliveryProblemSchema,
   UpdateDeliveryLocationSchema,
   UpdateDeliveryStatusSchema,
 } from "./deliveries.validation.js";
@@ -19,9 +20,11 @@ import {
   getDeliveryHistory,
   getDeliveryLocation,
   getDeliveryLocationHistory,
+  getDeliverySummary,
   getOrderDelivery,
   listDeliveries,
   listMyDeliveries,
+  reportDeliveryProblem,
   updateDeliveryLocation,
   updateDeliveryStatus,
 } from "./deliveries.service.js";
@@ -146,6 +149,19 @@ export async function listDeliveriesHandler(
       parsed.data,
     );
     res.json({ success: true, data: result });
+  } catch (err) {
+    handleServiceError(err, res, next);
+  }
+}
+
+export async function getDeliverySummaryHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!requireAuth(req, res)) return;
+    res.json({ success: true, data: { summary: await getDeliverySummary() } });
   } catch (err) {
     handleServiceError(err, res, next);
   }
@@ -405,6 +421,49 @@ export async function declineDeliveryHandler(
       success: true,
       message: "Delivery declined.",
       data: { delivery },
+    });
+  } catch (err) {
+    handleServiceError(err, res, next);
+  }
+}
+
+export async function reportDeliveryProblemHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!requireAuth(req, res)) return;
+
+    const id = parseParam(req.params["id"], res);
+    if (!id) return;
+
+    const parsed = ReportDeliveryProblemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({
+        success: false,
+        message: "Validation failed.",
+        errors: zodErrorToFields(parsed.error),
+      });
+      return;
+    }
+
+    const event = await reportDeliveryProblem(
+      req.user!.sub,
+      req.user!.roles ?? [],
+      id,
+      parsed.data,
+    );
+    const delivery = await getDeliveryById(
+      req.user!.sub,
+      req.user!.roles ?? [],
+      id,
+    );
+    publishDeliveryUpdated(delivery, "problem_reported", req.user!.sub);
+    res.status(201).json({
+      success: true,
+      message: "Delivery problem reported.",
+      data: { event },
     });
   } catch (err) {
     handleServiceError(err, res, next);
