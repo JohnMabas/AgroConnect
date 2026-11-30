@@ -2175,6 +2175,7 @@ export interface ListDeliveriesParams {
   limit?: number;
   status?: DeliveryStatus;
   order_id?: string;
+  q?: string;
   sort?: "newest" | "oldest";
 }
 
@@ -2184,6 +2185,25 @@ export interface PaginatedDeliveriesData {
   page: number;
   limit: number;
   total_pages: number;
+}
+
+export interface DeliverySummaryData {
+  total: number;
+  active: number;
+  by_status: Record<DeliveryStatus, number>;
+}
+
+export type DeliveryProblemCategory =
+  | "produce_not_received"
+  | "damaged_produce"
+  | "wrong_quantity"
+  | "delayed_delivery"
+  | "transporter_misconduct"
+  | "other";
+
+export interface ReportDeliveryProblemPayload {
+  category: DeliveryProblemCategory;
+  description: string;
 }
 
 export interface CreateDeliveryPayload {
@@ -2291,6 +2311,7 @@ function deliveryQuery(params: ListDeliveriesParams): string {
   if (params.limit !== undefined) q.set("limit", String(params.limit));
   if (params.status) q.set("status", params.status);
   if (params.order_id) q.set("order_id", params.order_id);
+  if (params.q) q.set("q", params.q);
   if (params.sort) q.set("sort", params.sort);
   return q.toString();
 }
@@ -2303,6 +2324,11 @@ export const deliveriesApi = {
       { headers: { Authorization: `Bearer ${token}` } },
     );
   },
+  summary: (token: string) =>
+    request<{ success: boolean; data: { summary: DeliverySummaryData } }>(
+      "/deliveries/summary",
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
   getMyDeliveries: (token: string, params: ListDeliveriesParams = {}) => {
     const suffix = deliveryQuery(params);
     return request<{ success: boolean; data: PaginatedDeliveriesData }>(
@@ -2398,6 +2424,20 @@ export const deliveriesApi = {
     }>(`/deliveries/${encodeURIComponent(id)}/decline`, {
       method: "PATCH",
       body: JSON.stringify(reason ? { reason } : {}),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  reportProblem: (
+    token: string,
+    id: string,
+    payload: ReportDeliveryProblemPayload,
+  ) =>
+    request<{
+      success: boolean;
+      message: string;
+      data: { event: DeliveryHistoryEventData };
+    }>(`/deliveries/${encodeURIComponent(id)}/problem`, {
+      method: "POST",
+      body: JSON.stringify(payload),
       headers: { Authorization: `Bearer ${token}` },
     }),
   updateStatus: (token: string, id: string, payload: UpdateDeliveryStatusPayload) =>

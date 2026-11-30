@@ -9,6 +9,10 @@ import {
   type NotificationData,
 } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
+import {
+  NOTIFICATION_CATEGORIES,
+  notificationCategoryFilter,
+} from "@/lib/notification-categories";
 import { useNotifications } from "@/components/notifications/notification-provider";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -46,6 +50,7 @@ export default function NotificationsPage() {
   } = useNotifications();
 
   const [tab, setTab] = useState<Tab>("all");
+  const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const [notifications, setNotifications] = useState<NotificationData[]>([]);
   const [total, setTotal] = useState(0);
@@ -63,6 +68,7 @@ export default function NotificationsPage() {
     try {
       const res = await notificationsApi.getNotifications(token, {
         unread: tab === "unread",
+        notification_type: notificationCategoryFilter(category),
         page,
         limit: PAGE_LIMIT,
       });
@@ -74,7 +80,7 @@ export default function NotificationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, tab, page]);
+  }, [token, tab, category, page]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -193,31 +199,50 @@ export default function NotificationsPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          className="flex gap-1.5 rounded-2xl border border-deep-navy/8 bg-white p-1.5 shadow-sm"
-          role="tablist"
-          aria-label="Notification filters"
-        >
-          {(["all", "unread"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={tab === value}
-              onClick={() => {
-                setTab(value);
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            className="flex gap-1.5 rounded-2xl border border-deep-navy/8 bg-white p-1.5 shadow-sm"
+            role="tablist"
+            aria-label="Notification filters"
+          >
+            {(["all", "unread"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => {
+                  setTab(value);
+                  setPage(1);
+                }}
+                className={`rounded-xl px-4 py-2 text-xs font-semibold capitalize transition-colors ${
+                  tab === value
+                    ? "bg-agro-green text-white shadow-sm"
+                    : "text-deep-navy/60 hover:bg-soft-bg hover:text-deep-navy"
+                }`}
+              >
+                {value}
+                {value === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-deep-navy/50">
+            <span>Category</span>
+            <select
+              value={category}
+              onChange={(event) => {
+                setCategory(event.target.value);
                 setPage(1);
               }}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold capitalize transition-colors ${
-                tab === value
-                  ? "bg-agro-green text-white shadow-sm"
-                  : "text-deep-navy/60 hover:bg-soft-bg hover:text-deep-navy"
-              }`}
+              className="rounded-xl border border-deep-navy/12 bg-white px-3 py-2 text-xs font-semibold text-deep-navy/70 shadow-sm focus:border-agro-green focus:outline-none"
             >
-              {value}
-              {value === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
-            </button>
-          ))}
+              {NOTIFICATION_CATEGORIES.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <p className="text-sm text-deep-navy/50">
           {total.toLocaleString()} notification{total !== 1 ? "s" : ""}
@@ -231,7 +256,13 @@ export default function NotificationsPage() {
             description={
               tab === "unread"
                 ? "You're all caught up. New activity will appear here."
-                : "Activity on your offers, orders and deliveries will appear here."
+                : category
+                  ? `No ${
+                      NOTIFICATION_CATEGORIES.find(
+                        (entry) => entry.value === category,
+                      )?.label.toLowerCase() ?? "matching"
+                    } notifications yet.`
+                  : "Activity on your offers, orders and deliveries will appear here."
             }
           />
         ) : (
