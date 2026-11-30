@@ -152,4 +152,51 @@ describe("Phase 8 API client", () => {
     expect(url).toContain("unread=true");
     expect(url).toContain("limit=10");
   });
+
+  it("sends the delivery search query and reads admin delivery counts", async () => {
+    mockOk({ deliveries: [], total: 0, page: 1, limit: 20, total_pages: 0 });
+    await deliveriesApi.list("token-1", { q: "DLV-2026", status: "in_transit" });
+    let [url] = lastRequest();
+
+    expect(url).toContain("q=DLV-2026");
+    expect(url).toContain("status=in_transit");
+
+    fetchMock.mockClear();
+    mockOk({ summary: { total: 4, active: 1, by_status: {} } });
+    const result = await deliveriesApi.summary("token-1");
+    [url] = lastRequest();
+
+    expect(url).toMatch(/\/deliveries\/summary$/);
+    expect(result.data.summary.total).toBe(4);
+  });
+
+  it("posts a delivery problem report with the backend payload", async () => {
+    mockOk({ event: { id: "event-1", action: "problem_reported" } });
+
+    await deliveriesApi.reportProblem("token-1", "delivery-1", {
+      category: "damaged_produce",
+      description: "Crates arrived crushed and wet.",
+    });
+    const [url, init] = lastRequest();
+
+    expect(url).toMatch(/\/deliveries\/delivery-1\/problem$/);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      category: "damaged_produce",
+      description: "Crates arrived crushed and wet.",
+    });
+  });
+
+  it("passes a notification category list through the backend query name", async () => {
+    mockOk({ notifications: [], total: 0 });
+
+    await notificationsApi.getNotifications("token-1", {
+      notification_type: "delivery_assigned,delivery_accepted",
+    });
+    const [url] = lastRequest();
+
+    expect(decodeURIComponent(url)).toContain(
+      "notification_type=delivery_assigned,delivery_accepted",
+    );
+  });
 });
