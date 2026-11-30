@@ -11,6 +11,7 @@ import {
     type DeliveryCurrentLocation,
     type DeliveryData,
     type DeliveryHistoryData,
+    type ReportDeliveryProblemPayload,
     type TransporterProfileData,
   } from "@/lib/api";
 import {
@@ -31,6 +32,7 @@ import { useDeliveryLocationSharing } from "@/hooks/useDeliveryLocationSharing";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Alert, Badge, Button, Select, Skeleton } from "@/components/ui";
 import { DeliveryActionDialog } from "./delivery-action-dialog";
+import { DeliveryProblemDialog } from "./delivery-problem-dialog";
 
 const DeliveryMap = dynamic(
   () => import("./delivery-map").then((module) => module.DeliveryMap),
@@ -117,6 +119,7 @@ const HISTORY_LABELS: Record<string, string> = {
   completed: "Delivery completed",
   cancelled: "Delivery cancelled",
   failed: "Delivery failed",
+  problem_reported: "Problem reported",
 };
 
 function detailRow(label: string, value: React.ReactNode) {
@@ -147,6 +150,9 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
   const [selectedTransporter, setSelectedTransporter] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [assignmentError, setAssignmentError] = useState("");
+  const [problemOpen, setProblemOpen] = useState(false);
+  const [problemBusy, setProblemBusy] = useState(false);
+  const [problemError, setProblemError] = useState("");
   const [liveLocation, setLiveLocation] =
     useState<DeliveryCurrentLocation | null>(null);
   const handleLocationUpdate = useCallback(
@@ -198,6 +204,12 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
 
   const permissions = deliveryPermissions(delivery, user);
   const needsTransporters = permissions.canAssign || permissions.canReassign;
+  const canReportProblem =
+    !!user &&
+    !!delivery &&
+    (user.id === delivery.buyer_id ||
+      user.id === delivery.farmer_id ||
+      (!!delivery.transporter_id && user.id === delivery.transporter_id));
   const locationSharing = useDeliveryLocationSharing({
     token,
     deliveryId,
@@ -279,6 +291,29 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
       setAssignmentError((err as ApiError).message || "Unable to assign transporter.");
     } finally {
       setAssigning(false);
+    }
+  }
+
+  async function handleReportProblem(payload: ReportDeliveryProblemPayload) {
+    if (!token || !delivery) return;
+    setProblemBusy(true);
+    setProblemError("");
+    setNotice("");
+    try {
+      const response = await deliveriesApi.reportProblem(
+        token,
+        delivery.id,
+        payload,
+      );
+      setProblemOpen(false);
+      setNotice(response.message ?? "Problem reported.");
+      await load();
+    } catch (err) {
+      setProblemError(
+        (err as ApiError).message || "Unable to report the problem.",
+      );
+    } finally {
+      setProblemBusy(false);
     }
   }
 
@@ -400,6 +435,15 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
           <div className="mt-4">
             <Alert variant="warning">{locationSharing.warning}</Alert>
           </div>
+        )}
+        {permissions.canShareLocation && (
+          <p className="mt-4 max-w-3xl text-xs leading-5 text-deep-navy/50">
+            Location sharing stays off until you turn it on. Your browser asks
+            for permission first, then your position is sent to this delivery
+            roughly every 10 seconds while this page stays open. Sharing stops
+            when you tap “Stop sharing location”, when the page is closed, or
+            when sharing is no longer allowed.
+          </p>
         )}
         <div className="mt-5">
           <DeliveryMap
@@ -540,6 +584,18 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
                   Cancel delivery
                 </Button>
               )}
+              {canReportProblem && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setProblemError("");
+                    setProblemOpen(true);
+                  }}
+                >
+                  Report a problem
+                </Button>
+              )}
               {!permissions.canAccept &&
                 !permissions.canDecline &&
                 !permissions.canPickUp &&
@@ -547,7 +603,8 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
                 !permissions.canMarkDelivered &&
                 !permissions.canComplete &&
                 !permissions.canFail &&
-                !permissions.canCancel && (
+                !permissions.canCancel &&
+                !canReportProblem && (
                   <p className="text-sm text-deep-navy/55">
                     No actions are available for your role at this stage.
                   </p>
@@ -661,6 +718,15 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
           busy={actionBusy}
           onClose={() => setPendingAction(null)}
           onConfirm={(reason) => void runAction(pendingAction, reason)}
+        />
+      )}
+
+      {problemOpen && (
+        <DeliveryProblemDialog
+          busy={problemBusy}
+          error={problemError}
+          onSubmit={(payload) => void handleReportProblem(payload)}
+          onClose={() => setProblemOpen(false)}
         />
       )}
     </div>
