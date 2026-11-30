@@ -8,6 +8,7 @@ import {
   type ApiError,
   type DeliveryData,
   type DeliveryStatus,
+  type DeliverySummaryData,
 } from "@/lib/api";
 import {
   ACTIVE_DELIVERY_STATUSES,
@@ -82,9 +83,20 @@ export function DeliveryList({ mode }: DeliveryListProps) {
   const [totalPages, setTotalPages] = useState(0);
   const [status, setStatus] = useState<DeliveryStatus | "all">("all");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [summary, setSummary] = useState<DeliverySummaryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -96,6 +108,7 @@ export function DeliveryList({ mode }: DeliveryListProps) {
         limit: PAGE_LIMIT,
         status: status === "all" ? undefined : status,
         sort,
+        q: query || undefined,
       };
       const res =
         mode === "transporter"
@@ -104,12 +117,20 @@ export function DeliveryList({ mode }: DeliveryListProps) {
       setDeliveries(res.data.deliveries);
       setTotal(res.data.total);
       setTotalPages(res.data.total_pages);
+      if (mode === "admin") {
+        try {
+          const summaryRes = await deliveriesApi.summary(token);
+          setSummary(summaryRes.data.summary);
+        } catch {
+          // The list stays usable even if the counts call fails.
+        }
+      }
     } catch (err) {
       setError((err as ApiError).message || "Failed to load deliveries.");
     } finally {
       setLoading(false);
     }
-  }, [token, mode, page, status, sort]);
+  }, [token, mode, page, status, sort, query]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -147,6 +168,42 @@ export function DeliveryList({ mode }: DeliveryListProps) {
   );
 
   const canCreate = mode === "farmer" || mode === "buyer";
+
+  const statCards =
+    mode === "admin" && summary
+      ? [
+          { label: "Total deliveries", value: summary.total, accent: "text-deep-navy" },
+          { label: "Active now", value: summary.active, accent: "text-agro-green" },
+          {
+            label: "Completed",
+            value: summary.by_status.completed,
+            accent: "text-fresh-green",
+          },
+          {
+            label: "Failed or cancelled",
+            value:
+              summary.by_status.failed + summary.by_status.cancelled,
+            accent: "text-amber-700",
+          },
+        ]
+      : [
+          { label: "Total results", value: total, accent: "text-deep-navy" },
+          {
+            label: "Active on page",
+            value: stats.active,
+            accent: "text-agro-green",
+          },
+          {
+            label: "Completed on page",
+            value: stats.completed,
+            accent: "text-fresh-green",
+          },
+          {
+            label: "Closed on page",
+            value: stats.terminal,
+            accent: "text-amber-700",
+          },
+        ];
 
   if (authLoading || (loading && deliveries.length === 0)) {
     return (
@@ -214,12 +271,7 @@ export function DeliveryList({ mode }: DeliveryListProps) {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Total results", value: total, accent: "text-deep-navy" },
-          { label: "Active on page", value: stats.active, accent: "text-agro-green" },
-          { label: "Completed on page", value: stats.completed, accent: "text-fresh-green" },
-          { label: "Closed on page", value: stats.terminal, accent: "text-amber-700" },
-        ].map((item) => (
+        {statCards.map((item) => (
           <div
             key={item.label}
             className="rounded-2xl border border-deep-navy/8 bg-white px-5 py-4 shadow-sm"
@@ -236,51 +288,80 @@ export function DeliveryList({ mode }: DeliveryListProps) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex max-w-full gap-1.5 overflow-x-auto rounded-2xl border border-deep-navy/8 bg-white p-1.5 shadow-sm">
-          {TABS.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => {
-                setStatus(tab.value);
+          {TABS.map((tab) => {
+            const count =
+              mode === "admin" && summary
+                ? tab.value === "all"
+                  ? summary.total
+                  : summary.by_status[tab.value]
+                : null;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => {
+                  setStatus(tab.value);
+                  setPage(1);
+                }}
+                className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                  status === tab.value
+                    ? "bg-agro-green text-white shadow-sm"
+                    : "text-deep-navy/60 hover:bg-soft-bg hover:text-deep-navy"
+                }`}
+              >
+                {tab.label}
+                {count !== null ? ` (${count})` : ""}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-xs font-semibold text-deep-navy/60">
+            Search
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Reference or order number"
+              className="ml-2 w-56 rounded-xl border border-deep-navy/20 bg-white px-3 py-2 text-sm text-deep-navy outline-none focus:border-agro-green"
+            />
+          </label>
+          <label className="text-xs font-semibold text-deep-navy/60">
+            Sort
+            <select
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value as "newest" | "oldest");
                 setPage(1);
               }}
-              className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                status === tab.value
-                  ? "bg-agro-green text-white shadow-sm"
-                  : "text-deep-navy/60 hover:bg-soft-bg hover:text-deep-navy"
-              }`}
+              className="ml-2 rounded-xl border border-deep-navy/20 bg-white px-3 py-2 text-sm text-deep-navy outline-none focus:border-agro-green"
             >
-              {tab.label}
-            </button>
-          ))}
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+            </select>
+          </label>
         </div>
-        <label className="text-xs font-semibold text-deep-navy/60">
-          Sort
-          <select
-            value={sort}
-            onChange={(event) => {
-              setSort(event.target.value as "newest" | "oldest");
-              setPage(1);
-            }}
-            className="ml-2 rounded-xl border border-deep-navy/20 bg-white px-3 py-2 text-sm text-deep-navy outline-none focus:border-agro-green"
-          >
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
-        </label>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-deep-navy/8 bg-white shadow-sm">
         {deliveries.length === 0 && !loading ? (
           <EmptyState
-            title={status === "all" ? "No deliveries yet" : `No ${status.replace(/_/g, " ")} deliveries`}
-            description={
-              canCreate
-                ? "Request a delivery from a paid order to get started."
-                : "Deliveries assigned to you will appear here."
+            title={
+              query
+                ? "No deliveries match your search"
+                : status === "all"
+                  ? "No deliveries yet"
+                  : `No ${status.replace(/_/g, " ")} deliveries`
             }
-            actionLabel={canCreate ? "Request delivery" : undefined}
-            onAction={canCreate ? () => setDialogOpen(true) : undefined}
+            description={
+              query
+                ? `Nothing found for “${query}”.`
+                : canCreate
+                  ? "Request a delivery from a paid order to get started."
+                  : "Deliveries assigned to you will appear here."
+            }
+            actionLabel={canCreate && !query ? "Request delivery" : undefined}
+            onAction={canCreate && !query ? () => setDialogOpen(true) : undefined}
           />
         ) : (
           <ul className="divide-y divide-deep-navy/5">

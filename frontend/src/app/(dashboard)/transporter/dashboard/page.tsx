@@ -33,10 +33,29 @@ interface TransporterProfile {
 }
 
 interface DeliveryStats {
-  assigned: number | null;
-  inProgress: number | null;
-  completed: number | null;
+  awaitingAcceptance: number;
+  accepted: number;
+  active: number;
+  completed: number;
+  failed: number;
 }
+
+const EMPTY_DELIVERY_STATS: DeliveryStats = {
+  awaitingAcceptance: 0,
+  accepted: 0,
+  active: 0,
+  completed: 0,
+  failed: 0,
+};
+
+const COUNT_STATUSES = [
+  "assigned",
+  "accepted",
+  "picked_up",
+  "in_transit",
+  "completed",
+  "failed",
+] as const;
 
 const APPROVAL_INFO: Record<ApprovalStatus, { badge: string; message: string }> = {
   pending: {
@@ -63,11 +82,9 @@ export default function TransporterDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("transporter");
 
   const [profile, setProfile] = useState<TransporterProfile | null>(null);
-  const [deliveryStats, setDeliveryStats] = useState<DeliveryStats>({
-    assigned: null,
-    inProgress: null,
-    completed: null,
-  });
+  const [deliveryStats, setDeliveryStats] = useState<DeliveryStats>(
+    EMPTY_DELIVERY_STATS,
+  );
   const [notifications, setNotifications] = useState<NotificationData[] | null>(null);
   const [recentDeliveries, setRecentDeliveries] = useState<DeliveryData[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
@@ -77,40 +94,38 @@ export default function TransporterDashboardPage() {
 
     async function load() {
       try {
-        const [profileRes, deliveriesRes, notifRes] = await Promise.allSettled([
-          transporterApi.getMe(token!) as Promise<{ data: { profile: TransporterProfile } }>,
-          deliveriesApi.getMyDeliveries(token!, { limit: 20 }),
-          notificationsApi.getNotifications(token!, { limit: 5 }),
+        const countTotalsPromise = Promise.all(
+          COUNT_STATUSES.map((status) =>
+            deliveriesApi
+              .getMyDeliveries(token!, { status, limit: 1 })
+              .catch(() => null),
+          ),
+        );
+        const [profileRes, recentRes, notifRes, countTotals] = await Promise.all([
+          transporterApi
+            .getMe(token!)
+            .catch(() => null) as Promise<{ data: { profile: TransporterProfile } } | null>,
+          deliveriesApi.getMyDeliveries(token!, { limit: 5 }).catch(() => null),
+          notificationsApi.getNotifications(token!, { limit: 5 }).catch(() => null),
+          countTotalsPromise,
         ]);
 
-        if (profileRes.status === "fulfilled") {
-          setProfile(profileRes.value.data.profile);
+        if (profileRes) {
+          setProfile(profileRes.data.profile);
         }
+        if (recentRes) {
+          setRecentDeliveries(recentRes.data.deliveries.slice(0, 5));
+        }
+        setNotifications(notifRes ? notifRes.data.notifications : []);
 
-        if (deliveriesRes.status === "fulfilled") {
-          const deliveries = deliveriesRes.value.data.deliveries;
-          setRecentDeliveries(deliveries.slice(0, 5));
-          setDeliveryStats({
-            assigned: deliveries.filter(
-              (d) => d.status === "assigned" || d.status === "accepted",
-            ).length,
-            inProgress: deliveries.filter(
-              (d) =>
-                d.status === "picked_up" || d.status === "in_transit",
-            ).length,
-            completed: deliveries.filter(
-              (d) => d.status === "delivered" || d.status === "completed",
-            ).length,
-          });
-        } else {
-          setDeliveryStats({ assigned: 0, inProgress: 0, completed: 0 });
-        }
-
-        if (notifRes.status === "fulfilled") {
-          setNotifications(notifRes.value.data.notifications);
-        } else {
-          setNotifications([]);
-        }
+        const totalAt = (index: number) => countTotals[index]?.data.total ?? 0;
+        setDeliveryStats({
+          awaitingAcceptance: totalAt(0),
+          accepted: totalAt(1),
+          active: totalAt(2) + totalAt(3),
+          completed: totalAt(4),
+          failed: totalAt(5),
+        });
       } finally {
         setDataLoading(false);
       }
@@ -213,21 +228,31 @@ export default function TransporterDashboardPage() {
       </section>
 
       {/* Delivery stats */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
-          label="Assigned deliveries"
-          value={deliveryStats.assigned}
+          label="Awaiting acceptance"
+          value={deliveryStats.awaitingAcceptance}
           accentColor="text-harvest-gold"
         />
         <StatCard
-          label="In progress"
-          value={deliveryStats.inProgress}
+          label="Accepted"
+          value={deliveryStats.accepted}
+          accentColor="text-amber-700"
+        />
+        <StatCard
+          label="Active"
+          value={deliveryStats.active}
           accentColor="text-agro-green"
         />
         <StatCard
           label="Completed"
           value={deliveryStats.completed}
           accentColor="text-deep-navy"
+        />
+        <StatCard
+          label="Failed"
+          value={deliveryStats.failed}
+          accentColor="text-red-600"
         />
       </div>
 
@@ -405,8 +430,8 @@ function PageSkeleton() {
     <div className="animate-pulse space-y-6">
       <div className="h-8 w-64 rounded-xl bg-deep-navy/10" />
       <div className="h-16 rounded-xl bg-amber-50" />
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[1, 2, 3].map((i) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {[1, 2, 3, 4, 5].map((i) => (
           <div key={i} className="h-24 rounded-2xl bg-white shadow-sm" />
         ))}
       </div>

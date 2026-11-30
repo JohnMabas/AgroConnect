@@ -18,10 +18,17 @@ export interface DeliveryMapProps {
 }
 
 interface MapPoint {
+  kind: "pickup" | "delivery" | "current";
   latitude: number;
   longitude: number;
   label: string;
   detail?: string;
+}
+
+interface RouteResult {
+  coordinates: Array<[number, number]>;
+  distance_meters: number;
+  duration_seconds: number;
 }
 
 function popupContent(point: MapPoint): HTMLElement {
@@ -40,6 +47,12 @@ function popupContent(point: MapPoint): HTMLElement {
   return container;
 }
 
+function markerElement(point: MapPoint): HTMLElement {
+  const element = document.createElement("div");
+  element.className = `delivery-map-marker delivery-map-marker--${point.kind}`;
+  return element;
+}
+
 function formatRecordedAt(value: string | null | undefined): string {
   if (!value) return "Time not reported";
   try {
@@ -50,6 +63,68 @@ function formatRecordedAt(value: string | null | undefined): string {
   } catch {
     return "Time not reported";
   }
+}
+
+function formatDistance(meters: number): string {
+  if (!Number.isFinite(meters) || meters <= 0) return "";
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return remainder > 0 ? `${hours} hr ${remainder} min` : `${hours} hr`;
+}
+
+/**
+ * Ask Mapbox for a driving route between two reported coordinates.
+ * Returns null whenever routing is unavailable so the caller can fall back to
+ * a plain guide line instead of inventing a route.
+ */
+async function fetchDirections(
+  token: string,
+  from: [number, number],
+  to: [number, number],
+  signal: AbortSignal,
+): Promise<RouteResult | null> {
+  const url =
+    `https://api.mapbox.com/directions/v5/mapbox/driving/` +
+    `${from[0]},${from[1]};${to[0]},${to[1]}` +
+    `?overview=full&geometries=geojson&access_token=${encodeURIComponent(token)}`;
+
+  const response = await fetch(url, { signal });
+  if (!response.ok) return null;
+
+  const payload = (await response.json()) as {
+    routes?: Array<{
+      distance?: number;
+      duration?: number;
+      geometry?: { coordinates?: unknown };
+    }>;
+  };
+  const route = payload.routes?.[0];
+  const raw = route?.geometry?.coordinates;
+  if (!Array.isArray(raw) || raw.length < 2) return null;
+
+  const coordinates: Array<[number, number]> = [];
+  for (const entry of raw) {
+    if (!Array.isArray(entry) || entry.length < 2) continue;
+    const longitude = Number(entry[0]);
+    const latitude = Number(entry[1]);
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue;
+    coordinates.push([longitude, latitude]);
+  }
+  if (coordinates.length < 2) return null;
+
+  return {
+    coordinates,
+    distance_meters: Number(route?.distance),
+    duration_seconds: Number(route?.duration),
+  };
 }
 
 export function DeliveryMap({
@@ -68,6 +143,8 @@ export function DeliveryMap({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const [mapError, setMapError] = useState("");
+  const [route, setRoute] = useState<RouteResult | null>(null);
+  const [routingUnavailable, setRoutingUnavailable] = useState(false);
 
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN?.trim();
   const hasCoordinates =
@@ -80,6 +157,8 @@ export function DeliveryMap({
     if (!token || !hasCoordinates || !containerRef.current) return;
 
     setMapError("");
+    setRoute(null);
+    setRoutingUnavailable(false);
     mapboxgl.accessToken = token;
 
     const map = new mapboxgl.Map({
@@ -90,14 +169,18 @@ export function DeliveryMap({
       attributionControl: true,
     });
     mapRef.current = map;
+    map.addControl(new mapboxgl.NavigationControl({ visualizePitch: false }), "top-right");
+    map.addControl(new mapboxgl.ScaleControl({ maxWidth: 120 }), "bottom-left");
 
     const points: MapPoint[] = [
       {
+        kind: "pickup",
         latitude: pickupLatitude as number,
         longitude: pickupLongitude as number,
         label: pickupLabel,
       },
       {
+        kind: "delivery",
         latitude: deliveryLatitude as number,
         longitude: deliveryLongitude as number,
         label: deliveryLabel,
@@ -106,6 +189,7 @@ export function DeliveryMap({
 
     if (currentLatitude !== null && currentLongitude !== null) {
       points.push({
+        kind: "current",
         latitude: currentLatitude,
         longitude: currentLongitude,
         label: "Last known transporter position",
@@ -117,51 +201,82 @@ export function DeliveryMap({
       });
     }
 
+    const controller = new AbortController();
+    let disposed = false;
+
     map.on("load", () => {
-      const coordinates = points.map(
-        (point) => [point.longitude, point.latitude] as [number, number],
-      );
-      map.addSource("delivery-route", {
-        type: "geojson",
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: {
-            type: "LineString",
-            coordinates,
+      void (async () => {
+        const pickup: [number, number] = [
+          pickupLongitude as number,
+          pickupLatitude as number,
+        ];
+        const destination: [number, number] = [
+          deliveryLongitude as number,
+          deliveryLatitude as number,
+        ];
+
+        let geometry: Array<[number, number]> = [pickup, destination];
+        let routeResult: RouteResult | null = null;
+        const routingTimeout = window.setTimeout(() => controller.abort(), 8_000);
+        try {
+          routeResult = await fetchDirections(
+            token,
+            pickup,
+            destination,
+            controller.signal,
+          );
+        } catch {
+          routeResult = null;
+        } finally {
+          window.clearTimeout(routingTimeout);
+        }
+        if (disposed) return;
+
+        if (routeResult) {
+          geometry = routeResult.coordinates;
+          setRoute(routeResult);
+          setRoutingUnavailable(false);
+        } else {
+          setRoutingUnavailable(true);
+        }
+
+        map.addSource("delivery-route", {
+          type: "geojson",
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: geometry },
           },
-        },
-      });
-      map.addLayer({
-        id: "delivery-route-line",
-        type: "line",
-        source: "delivery-route",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": "#176B45",
-          "line-width": 4,
-          "line-opacity": 0.75,
-        },
-      });
+        });
+        map.addLayer({
+          id: "delivery-route-line",
+          type: "line",
+          source: "delivery-route",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#176B45",
+            "line-width": 4,
+            "line-opacity": 0.75,
+          },
+        });
 
-      for (const point of points) {
-        const element = document.createElement("div");
-        element.className =
-          point.label === "Pickup location"
-            ? "delivery-map-marker delivery-map-marker--pickup"
-            : point.label === "Delivery location"
-              ? "delivery-map-marker delivery-map-marker--delivery"
-              : "delivery-map-marker delivery-map-marker--current";
-        const marker = new mapboxgl.Marker({ element })
-          .setLngLat([point.longitude, point.latitude])
-          .setPopup(new mapboxgl.Popup({ offset: 24 }).setDOMContent(popupContent(point)))
-          .addTo(map);
-        markersRef.current.push(marker);
-      }
+        for (const point of points) {
+          const marker = new mapboxgl.Marker({ element: markerElement(point) })
+            .setLngLat([point.longitude, point.latitude])
+            .setPopup(
+              new mapboxgl.Popup({ offset: 24 }).setDOMContent(popupContent(point)),
+            )
+            .addTo(map);
+          markersRef.current.push(marker);
+        }
 
-      const bounds = new mapboxgl.LngLatBounds();
-      for (const coordinate of coordinates) bounds.extend(coordinate);
-      map.fitBounds(bounds, { padding: 64, maxZoom: 14, duration: 0 });
+        const bounds = new mapboxgl.LngLatBounds();
+        for (const point of points) bounds.extend([point.longitude, point.latitude]);
+        if (routeResult) {
+          for (const coordinate of routeResult.coordinates) bounds.extend(coordinate);
+        }
+        map.fitBounds(bounds, { padding: 64, maxZoom: 14, duration: 0 });
+      })();
     });
 
     map.on("error", (event) => {
@@ -169,6 +284,8 @@ export function DeliveryMap({
     });
 
     return () => {
+      disposed = true;
+      controller.abort();
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       map.remove();
@@ -219,13 +336,28 @@ export function DeliveryMap({
     );
   }
 
+  const distance = route ? formatDistance(route.distance_meters) : "";
+  const duration = route ? formatDuration(route.duration_seconds) : "";
+
   return (
     <div className="space-y-2">
       <div ref={containerRef} className="h-80 w-full rounded-xl" />
-      <p className="text-xs text-deep-navy/45">
-        Route guide connects reported pickup, destination, and live position points;
-        it is not a road-accurate route or arrival estimate.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="max-w-xl text-xs text-deep-navy/45">
+          {route
+            ? "Road route and travel time come from the Mapbox Directions API for the reported coordinates."
+            : routingUnavailable
+              ? "Road routing is unavailable right now, so a straight guide line connects the reported points."
+              : "Calculating the road route…"}
+        </p>
+        {route && (distance || duration) ? (
+          <p className="rounded-lg bg-soft-bg px-3 py-1.5 text-xs font-semibold text-deep-navy/70">
+            {distance}
+            {distance && duration ? " · " : ""}
+            {duration ? `about ${duration} by road` : ""}
+          </p>
+        ) : null}
+      </div>
       {mapError && (
         <p role="alert" className="text-xs text-red-600">
           {mapError}

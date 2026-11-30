@@ -30,4 +30,24 @@ describe("DeliveryMap", () => {
     expect(screen.getByText("Map is awaiting configuration")).toBeTruthy();
     expect(screen.getByText(/NEXT_PUBLIC_MAPBOX_TOKEN/)).toBeTruthy();
   });
+
+  it("falls back to a text message when coordinates are missing", () => {
+    process.env.NEXT_PUBLIC_MAPBOX_TOKEN = "pk.test-token";
+
+    render(
+      <DeliveryMap
+        pickupLatitude={null}
+        pickupLongitude={null}
+        deliveryLatitude={null}
+        deliveryLongitude={null}
+        currentLatitude={null}
+        currentLongitude={null}
+      />,
+    );
+
+    expect(screen.getByText("Coordinates are not available")).toBeTruthy();
+    expect(
+      screen.getByText(/text addresses only, so no map points can be shown/),
+    ).toBeTruthy();
+  });
 });
