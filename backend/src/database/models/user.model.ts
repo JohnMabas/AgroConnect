@@ -21,6 +21,7 @@ export class User extends Model<
   declare phone_number: CreationOptional<string | null>;
   declare email: CreationOptional<string | null>;
   declare status: CreationOptional<UserStatus>;
+  declare is_contactless: CreationOptional<boolean>;
   declare created_at: CreationOptional<Date>;
   declare updated_at: CreationOptional<Date>;
 }
@@ -48,6 +49,11 @@ User.init(
       type: DataTypes.ENUM("pending", "active", "suspended"),
       allowNull: false,
       defaultValue: "pending",
+    },
+    is_contactless: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
     created_at: {
       type: DataTypes.DATE,

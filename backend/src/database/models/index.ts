@@ -1,8 +1,11 @@
 import { AdminAuditLog } from "./admin-audit-log.model.js";
 import { AgentActivityLog } from "./agent-activity-log.model.js";
+import { AgentApplication } from "./agent-application.model.js";
+import { AgentInvitation } from "./agent-invitation.model.js";
 import { AgentProfile } from "./agent-profile.model.js";
 import { AgentVerificationRecord } from "./agent-verification-record.model.js";
 import { AgriculturalKnowledge } from "./agricultural-knowledge.model.js";
+import { AssistedFarmerRegistration } from "./assisted-farmer-registration.model.js";
 import { AIConfiguration } from "./ai-configuration.model.js";
 import { AIConversation } from "./ai-conversation.model.js";
 import { AIConversationMessage } from "./ai-conversation-message.model.js";
@@ -1184,6 +1187,26 @@ User.hasMany(AdminAuditLog, {
 });
 
 // Phase 16 associations — cooperative-only agents, farmer consent and safety.
+
+AgentInvitation.belongsTo(CooperativeProfile, { foreignKey: "cooperative_id", as: "cooperative" });
+CooperativeProfile.hasMany(AgentInvitation, { foreignKey: "cooperative_id", as: "agent_invitations" });
+AgentInvitation.belongsTo(User, { foreignKey: "invited_by_user_id", as: "invited_by" });
+AgentInvitation.belongsTo(User, { foreignKey: "invited_user_id", as: "invited_user" });
+AgentInvitation.belongsTo(User, { foreignKey: "approved_by_user_id", as: "approved_by" });
+
+AgentApplication.belongsTo(CooperativeProfile, { foreignKey: "cooperative_id", as: "cooperative" });
+CooperativeProfile.hasMany(AgentApplication, { foreignKey: "cooperative_id", as: "agent_applications" });
+AgentApplication.belongsTo(User, { foreignKey: "agent_user_id", as: "agent" });
+User.hasMany(AgentApplication, { foreignKey: "agent_user_id", as: "agent_applications" });
+AgentApplication.belongsTo(User, { foreignKey: "reviewed_by_user_id", as: "reviewed_by" });
+
+AssistedFarmerRegistration.belongsTo(CooperativeProfile, { foreignKey: "cooperative_id", as: "cooperative" });
+CooperativeProfile.hasMany(AssistedFarmerRegistration, { foreignKey: "cooperative_id", as: "assisted_farmer_registrations" });
+AssistedFarmerRegistration.belongsTo(User, { foreignKey: "agent_user_id", as: "agent" });
+AssistedFarmerRegistration.belongsTo(User, { foreignKey: "farmer_user_id", as: "farmer_user" });
+AssistedFarmerRegistration.belongsTo(FarmerProfile, { foreignKey: "farmer_profile_id", as: "farmer_profile" });
+AssistedFarmerRegistration.belongsTo(User, { foreignKey: "reviewed_by_user_id", as: "reviewed_by" });
+
 AgentProfile.belongsTo(User, {
   foreignKey: "user_id",
   as: "user",
@@ -1603,9 +1626,12 @@ User.hasMany(TelecomSupportRequest, {
 export {
   AdminAuditLog,
   AgentActivityLog,
+  AgentApplication,
+  AgentInvitation,
   AgentProfile,
   AgentVerificationRecord,
   AgriculturalKnowledge,
+  AssistedFarmerRegistration,
   AIConfiguration,
   AIConversation,
   AIConversationMessage,

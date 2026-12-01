@@ -40,6 +40,12 @@ export class FarmerAgentRelationship extends Model<
   declare consent_revoked_at: CreationOptional<Date | null>;
   declare revoked_by_user_id: CreationOptional<string | null>;
   declare rejection_reason: CreationOptional<string | null>;
+  declare assigned_by_user_id: CreationOptional<string | null>;
+  declare assignment_note: CreationOptional<string | null>;
+  declare responsibilities: CreationOptional<Record<string, unknown> | string[] | null>;
+  declare consent_required: CreationOptional<boolean>;
+  declare consent_verified_at: CreationOptional<Date | null>;
+  declare consent_verified_by_user_id: CreationOptional<string | null>;
   declare created_at: CreationOptional<Date>;
   declare updated_at: CreationOptional<Date>;
 }
@@ -85,6 +91,12 @@ FarmerAgentRelationship.init(
     consent_revoked_at: { type: DataTypes.DATE, allowNull: true },
     revoked_by_user_id: { type: DataTypes.UUID, allowNull: true },
     rejection_reason: { type: DataTypes.TEXT, allowNull: true },
+    assigned_by_user_id: { type: DataTypes.UUID, allowNull: true },
+    assignment_note: { type: DataTypes.TEXT, allowNull: true },
+    responsibilities: { type: DataTypes.JSONB, allowNull: true },
+    consent_required: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    consent_verified_at: { type: DataTypes.DATE, allowNull: true },
+    consent_verified_by_user_id: { type: DataTypes.UUID, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: false },
     updated_at: { type: DataTypes.DATE, allowNull: false },
   },
