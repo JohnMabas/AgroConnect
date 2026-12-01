@@ -8,6 +8,7 @@ import {
   listAgentRelationshipsHandler,
   requestApprovalHandler,
 } from "../farmer-protection/farmer-protection.controller.js";
+import { acceptInvite, declineInvite, listMyInvitations, listMyApplications, createAssistedRegistration, listMyAssistedRegistrations, claimInvite } from "../cooperatives/agent-management.controller.js";
 
 export function createAgentsRouter(): Router {
   const router = Router();
@@ -49,6 +50,15 @@ export function createAgentsRouter(): Router {
     requireRoles("cooperative_agent"),
     listAgentAuditHandler,
   );
+
+  router.get("/me/invitations", authenticate, listMyInvitations);
+  router.post("/invitations/claim", authenticate, claimInvite);
+  router.post("/invitations/:invitationId/accept", authenticate, acceptInvite);
+  router.post("/invitations/:invitationId/decline", authenticate, declineInvite);
+  router.get("/me/applications", authenticate, requireRoles("cooperative_agent"), listMyApplications);
+
+  router.post("/cooperatives/:id/assisted-registrations", authenticate, requireRoles("cooperative_agent"), createAssistedRegistration);
+  router.get("/me/assisted-registrations", authenticate, requireRoles("cooperative_agent"), listMyAssistedRegistrations);
 
   return router;
 }

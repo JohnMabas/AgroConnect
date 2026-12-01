@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { Router } from "express";
+import { getInviteByToken } from "../cooperatives/agent-management.controller.js";
 import rateLimit from "express-rate-limit";
 import { env } from "../../config/env.js";
 import { authenticate } from "../../middleware/authenticate.js";
@@ -83,5 +84,6 @@ export function createAuthRouter(): Router {
   router.post("/logout-all", authenticate, logoutAll);
   router.get("/me", authenticate, me);
 
+  router.get("/invite-token", getInviteByToken);
   return router;
 }
