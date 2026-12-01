@@ -50,6 +50,9 @@ import * as addPublicImageSecureUrls from "./20261121000002-add-public-image-sec
 import * as addDeliveryLocationTracking from "./20261122000001-add-delivery-location-tracking.js";
 import * as addDeliveryLocationColumns from "./20261125000001-add-delivery-location-columns.js";
 import * as createAdminAuditLogs from "./20261126000001-create-admin-audit-logs.js";
+import * as addAssistedFarmerFields from "./20261127000001-add-assisted-farmer-fields.js";
+import * as createAgentInvitationsApplicationsAssignments from "./20261128000001-create-agent-invitations-applications-assignments.js";
+import * as addUserContactless from "./20261128000002-add-user-contactless.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -235,5 +238,17 @@ export const migrations = [
   {
     name: "20261126000001-create-admin-audit-logs",
     ...createAdminAuditLogs,
+  },
+  {
+    name: "20261127000001-add-assisted-farmer-fields",
+    ...addAssistedFarmerFields,
+  },
+  {
+    name: "20261128000001-create-agent-invitations-applications-assignments",
+    ...createAgentInvitationsApplicationsAssignments,
+  },
+  {
+    name: "20261128000002-add-user-contactless",
+    ...addUserContactless,
   },
 ];
