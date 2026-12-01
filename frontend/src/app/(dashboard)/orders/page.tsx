@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useMessaging } from "@/components/messaging/messaging-provider";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { CardSkeleton, LineSkeleton } from "@/components/dashboard/skeleton";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -171,6 +172,7 @@ function OrdersSkeleton() {
 
 export default function OrdersPage() {
   const { token, loading: authLoading, error: authError } = useDashboardAuth();
+  const { socket } = useMessaging();
   const [status, setStatus] = useState<StatusTab>("all");
   const [paymentStatus, setPaymentStatus] = useState<PaymentTab>("all");
   const [page, setPage] = useState(1);
@@ -211,6 +213,29 @@ export default function OrdersPage() {
       active = false;
     };
   }, [token, page, status, paymentStatus, retryKey, loadOrders]);
+
+  useEffect(() => {
+    if (!socket || !token) return;
+    let active = true;
+    const reload = () => {
+      void loadOrders(token, page, status, paymentStatus)
+        .then((result) => {
+          if (active) setData(result);
+        })
+        .catch(() => undefined);
+    };
+    socket.on("order:updated", reload);
+    socket.on("order:created", reload);
+    socket.on("order:status_changed", reload);
+    socket.on("order:cancelled", reload);
+    return () => {
+      active = false;
+      socket.off("order:updated", reload);
+      socket.off("order:created", reload);
+      socket.off("order:status_changed", reload);
+      socket.off("order:cancelled", reload);
+    };
+  }, [socket, token, page, status, paymentStatus, loadOrders]);
 
   function selectStatus(next: StatusTab) {
     if (next === status) return;

@@ -270,13 +270,6 @@ export function createSocketServer(httpServer: HttpServer): SocketIOServer {
           },
         );
 
-        emitToConversation(
-          parsed.data.conversation_id,
-          result.participant_user_ids,
-          "message:new",
-          { message: result.message },
-        );
-
         publishMessageCreated({
           conversation_id: parsed.data.conversation_id,
           message: result.message,

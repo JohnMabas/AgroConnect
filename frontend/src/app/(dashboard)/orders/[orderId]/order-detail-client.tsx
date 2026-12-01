@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useMessaging } from "@/components/messaging/messaging-provider";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { CardSkeleton, LineSkeleton } from "@/components/dashboard/skeleton";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
@@ -180,6 +181,7 @@ function DetailSkeleton() {
 
 export default function OrderDetailClient({ orderId }: { orderId: string }) {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth();
+  const { socket } = useMessaging();
   const [order, setOrder] = useState<OrderData | null>(null);
   const [secondary, setSecondary] = useState<OrderSecondaryData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -249,6 +251,26 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
       active = false;
     };
   }, [token, orderId, retryKey, loadOrderData]);
+
+  useEffect(() => {
+    if (!socket || !token) return;
+    let active = true;
+    const onOrderUpdated = (payload: { order?: OrderData }) => {
+      if (payload?.order?.id && payload.order.id !== orderId) return;
+      void loadOrderData(token, orderId)
+        .then((data) => {
+          if (!active) return;
+          setOrder(data.order);
+          setSecondary(data);
+        })
+        .catch(() => undefined);
+    };
+    socket.on("order:updated", onOrderUpdated);
+    return () => {
+      active = false;
+      socket.off("order:updated", onOrderUpdated);
+    };
+  }, [socket, token, orderId, loadOrderData]);
 
   async function refresh(accessToken: string) {
     const refreshed = await loadOrderData(accessToken, orderId);

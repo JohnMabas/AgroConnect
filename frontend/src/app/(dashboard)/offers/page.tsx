@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useMessaging } from "@/components/messaging/messaging-provider";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   offersApi,
@@ -64,6 +65,7 @@ function personName(offer: OfferData, userId: string, fallback: string) {
 export default function OffersPage() {
   const { token, user, loading: authLoading, error: authError } =
     useDashboardAuth();
+  const { socket } = useMessaging();
 
   const [offers, setOffers] = useState<OfferData[]>([]);
   const [total, setTotal] = useState(0);
@@ -80,9 +82,9 @@ export default function OffersPage() {
   } | null>(null);
 
   const load = useCallback(
-    async (targetPage: number) => {
+    async (targetPage: number, options?: { silent?: boolean }) => {
       if (!token) return;
-      setLoading(true);
+      if (!options?.silent) setLoading(true);
       setDataError("");
       const activeFilter = contextFilter;
       try {
@@ -102,7 +104,7 @@ export default function OffersPage() {
       } catch (err) {
         setDataError((err as ApiError).message ?? "Failed to load offers.");
       } finally {
-        setLoading(false);
+        if (!options?.silent) setLoading(false);
       }
     },
     [token, tab, direction, sort, contextFilter],
@@ -119,6 +121,29 @@ export default function OffersPage() {
   useEffect(() => {
     void load(1);
   }, [load]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const reload = () => {
+      void load(page, { silent: true });
+    };
+    socket.on("offer:updated", reload);
+    socket.on("offer:created", reload);
+    socket.on("offer:countered", reload);
+    socket.on("offer:accepted", reload);
+    socket.on("offer:rejected", reload);
+    socket.on("offer:withdrawn", reload);
+    socket.on("offer:expired", reload);
+    return () => {
+      socket.off("offer:updated", reload);
+      socket.off("offer:created", reload);
+      socket.off("offer:countered", reload);
+      socket.off("offer:accepted", reload);
+      socket.off("offer:rejected", reload);
+      socket.off("offer:withdrawn", reload);
+      socket.off("offer:expired", reload);
+    };
+  }, [socket, load, page]);
 
   const hasFilters =
     tab !== "all" || direction !== "all" || sort !== "newest" || !!contextFilter;

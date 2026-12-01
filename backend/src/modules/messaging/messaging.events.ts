@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { emitToConversation } from "../../realtime/registry.js";
 import type { MessageData } from "./messaging.types.js";
 
 export interface MessageCreatedEvent {
@@ -17,5 +18,10 @@ export interface MessageCreatedEvent {
 export const messagingEventBus = new EventEmitter();
 
 export function publishMessageCreated(event: MessageCreatedEvent): void {
+  // Fan out to every connected participant (conversation room and user rooms)
+  // regardless of whether the message arrived over REST or Socket.IO.
+  emitToConversation(event.conversation_id, event.participant_user_ids, "message:new", {
+    message: event.message,
+  });
   messagingEventBus.emit("message.created", event);
 }

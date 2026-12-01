@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useMessaging } from "@/components/messaging/messaging-provider";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   offersApi,
@@ -115,6 +116,7 @@ export default function OfferDetailClient({ offerId }: { offerId: string }) {
   const router = useRouter();
   const { token, user, loading: authLoading, error: authError } =
     useDashboardAuth();
+  const { socket } = useMessaging();
 
   const [offer, setOffer] = useState<OfferData | null>(null);
   const [history, setHistory] = useState<OfferHistoryData | null>(null);
@@ -126,9 +128,9 @@ export default function OfferDetailClient({ offerId }: { offerId: string }) {
   const [counterForm, setCounterForm] = useState<OfferFormValues>(EMPTY_OFFER_FORM);
   const [counterErrors, setCounterErrors] = useState<Record<string, string>>({});
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (options?: { silent?: boolean }) => {
     if (!token) return;
-    setLoading(true);
+    if (!options?.silent) setLoading(true);
     setLoadError("");
     try {
       const [offerRes, historyRes] = await Promise.all([
@@ -141,13 +143,28 @@ export default function OfferDetailClient({ offerId }: { offerId: string }) {
     } catch (err) {
       setLoadError((err as ApiError).message ?? "Failed to load this offer.");
     } finally {
-      setLoading(false);
+      if (!options?.silent) setLoading(false);
     }
   }, [token, offerId]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onOfferUpdated = (payload: { offer?: OfferData }) => {
+      const updated = payload?.offer;
+      if (!updated) return;
+      if (updated.id === offerId || updated.parent_offer_id === offerId) {
+        void load({ silent: true });
+      }
+    };
+    socket.on("offer:updated", onOfferUpdated);
+    return () => {
+      socket.off("offer:updated", onOfferUpdated);
+    };
+  }, [socket, load, offerId]);
 
   async function runAction(action: "accept" | "reject" | "withdraw") {
     if (!token || !offer) return;
