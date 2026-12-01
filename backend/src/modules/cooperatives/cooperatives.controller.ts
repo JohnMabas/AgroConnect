@@ -316,7 +316,13 @@ export async function listMembershipsHandler(
       res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
       return;
     }
-    const memberships = await listMemberships(coopId, req.user.sub, req.user.roles ?? []);
+    const memberships = await listMemberships(
+      coopId,
+      req.user.sub,
+      req.user.roles ?? [],
+      typeof req.query["q"] === "string" ? req.query["q"] : undefined,
+      typeof req.query["status"] === "string" ? req.query["status"] : undefined,
+    );
     res.json({ success: true, data: { memberships } });
   } catch (err) {
     const e = err as Error & { code?: string };

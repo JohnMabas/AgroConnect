@@ -26,6 +26,8 @@ import {
   listCooperativeAuditHandler,
   listCooperativeRelationshipsHandler,
 } from "../farmer-protection/farmer-protection.controller.js";
+import * as am from "./agent-management.controller.js";
+import { createAgentManagementRouter } from "./agent-management.routes.js";
 
 export function createCooperativesRouter(): Router {
   const router = Router();
@@ -62,7 +64,7 @@ export function createCooperativesRouter(): Router {
     "/:id/agents/invite",
     authenticate,
     requireRoles("cooperative"),
-    inviteAgentHandler,
+    am.inviteCoopAgent,
   );
   router.get(
     "/:id/agents/profiles",
@@ -88,6 +90,24 @@ export function createCooperativesRouter(): Router {
     requireRoles("cooperative"),
     listCooperativeAuditHandler,
   );
+
+  // Agent management extensions
+  router.post("/:id/agent-applications", authenticate, requireRoles("cooperative_agent"), am.applyToCoop);
+  router.use("/:id/agent-management", createAgentManagementRouter());
+  // legacy-compatible endpoints
+  router.get("/:id/agent-invitations", authenticate, requireRoles("cooperative"), am.listCoopInvitations);
+  router.post("/:id/agent-invitations/:invitationId/approve", authenticate, requireRoles("cooperative"), am.approveInvite);
+  router.post("/:id/agent-invitations/:invitationId/reject", authenticate, requireRoles("cooperative"), am.rejectInvite);
+  router.get("/:id/agent-applications", authenticate, requireRoles("cooperative"), am.listCoopApplications);
+  router.post("/:id/agent-applications/:applicationId/approve", authenticate, requireRoles("cooperative"), am.reviewApplication);
+  router.post("/:id/agent-applications/:applicationId/reject", authenticate, requireRoles("cooperative"), am.reviewApplication);
+  router.post("/:id/agents/:agentUserId/suspend", authenticate, requireRoles("cooperative"), am.suspendAgent);
+  router.post("/:id/agents/:agentUserId/remove", authenticate, requireRoles("cooperative"), am.removeAgent);
+  router.post("/:id/assignments", authenticate, requireRoles("cooperative"), am.assignFarmers);
+  router.get("/:id/assignments", authenticate, requireRoles("cooperative"), am.listAssignments);
+  router.get("/:id/assisted-registrations", authenticate, requireRoles("cooperative"), am.listAssistedRegistrations);
+  router.post("/:id/assisted-registrations/:registrationId/approve", authenticate, requireRoles("cooperative"), am.reviewAssistedRegistration);
+  router.post("/:id/assisted-registrations/:registrationId/reject", authenticate, requireRoles("cooperative"), am.reviewAssistedRegistration);
 
   return router;
 }

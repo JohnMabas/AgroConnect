@@ -264,8 +264,9 @@ export async function listMemberships(
   coopId: string,
   requesterId: string,
   requesterRoles: string[],
-): Promise<MembershipData[]> {
-  // Only cooperative rep (registered_by_user_id) or admin may list
+  q?: string,
+  status?: string,
+): Promise<any[]> {
   const isAdmin = requesterRoles.includes("admin");
   if (!isAdmin) {
     const coop = await CooperativeProfile.findByPk(coopId);
@@ -277,12 +278,21 @@ export async function listMemberships(
     }
   }
 
+  const where: any = { cooperative_id: coopId };
+  if (status) where.status = status;
   const memberships = await CooperativeMembership.findAll({
-    where: { cooperative_id: coopId },
+    where,
+    include: [{ model: (await import("../../database/models/index.js")).User, as: "farmer", attributes: ["id","display_name","phone_number","email"] }],
     order: [["created_at", "DESC"]],
   });
 
-  return memberships.map(buildMembershipData);
+  const rows = memberships.map((m: any) => ({
+    ...buildMembershipData(m),
+    farmer: m.farmer ? { id: m.farmer.id, display_name: m.farmer.display_name, phone_number: m.farmer.phone_number, email: m.farmer.email } : null,
+  }));
+  if (!q) return rows;
+  const needle = q.toLowerCase();
+  return rows.filter((r: any) => [r.farmer?.display_name, r.farmer?.email, r.farmer?.phone_number, r.farmer_user_id].some(v => String(v||"").toLowerCase().includes(needle)));
 }
 
 export async function getMyMemberships(userId: string): Promise<MembershipData[]> {
