@@ -186,6 +186,15 @@ export default function AgentDashboardPage() {
         )}
       </section>
 
+      <section className="rounded-2xl border border-deep-navy/10 bg-white p-6 shadow-sm">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">Quick Actions</h2>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <a href="/agent/assisted-registration" className="rounded-full bg-agro-green px-4 py-2 font-semibold text-white">Register Farmer</a>
+          <a href="/messages" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Messages</a>
+          <a href="/notifications" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Notifications</a>
+        </div>
+      </section>
+
       {/* Important boundaries notice */}
       <section className="rounded-2xl border border-deep-navy/10 bg-soft-bg p-5">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">
