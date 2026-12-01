@@ -8,6 +8,7 @@ import {
   ComplaintEvidence,
   ComplaintInvestigation,
   CooperativeAgentAssignment,
+  CooperativeMembership,
   CooperativeProfile,
   FarmerActionApproval,
   FarmerAgentPermission,
@@ -209,6 +210,12 @@ function buildRelationshipData(
     consent_revoked_at: row.consent_revoked_at ?? null,
     revoked_by_user_id: row.revoked_by_user_id ?? null,
     rejection_reason: row.rejection_reason ?? null,
+    assigned_by_user_id: (row as any).assigned_by_user_id ?? null,
+    assignment_note: (row as any).assignment_note ?? null,
+    responsibilities: (row as any).responsibilities ?? null,
+    consent_required: (row as any).consent_required ?? true,
+    consent_verified_at: (row as any).consent_verified_at ?? null,
+    consent_verified_by_user_id: (row as any).consent_verified_by_user_id ?? null,
     permissions: permissions.map(buildPermissionData),
     created_at: row.created_at!,
     updated_at: row.updated_at!,
@@ -227,6 +234,14 @@ function buildConsentData(row: FarmerConsentRecord): FarmerConsentRecordData {
     ip_address: row.ip_address ?? null,
     user_agent: row.user_agent ?? null,
     metadata: row.metadata ?? null,
+    recorded_by_user_id: (row as any).recorded_by_user_id ?? null,
+    witness_name: (row as any).witness_name ?? null,
+    witness_contact: (row as any).witness_contact ?? null,
+    witness_relationship: (row as any).witness_relationship ?? null,
+    evidence_reference: (row as any).evidence_reference ?? null,
+    language_used: (row as any).language_used ?? null,
+    farmer_statement: (row as any).farmer_statement ?? null,
+    verification_status: (row as any).verification_status ?? "VERIFIED",
     created_at: row.created_at!,
   };
 }
@@ -853,8 +868,8 @@ export async function adminSuspendAgent(
 
 export async function createRelationship(
   actorUserId: string,
-  actorRole: "farmer" | "agent",
-  input: CreateRelationshipInput,
+  actorRole: "farmer" | "agent" | "cooperative",
+  input: CreateRelationshipInput & { assigned_by_user_id?: string; assignment_note?: string; responsibilities?: string[] },
 ): Promise<FarmerAgentRelationshipData> {
   const farmerUserId =
     actorRole === "farmer" ? actorUserId : input.farmer_user_id;
@@ -881,11 +896,22 @@ export async function createRelationship(
       "INVALID_OPERATION",
     );
   }
+  if (actorRole === "cooperative") {
+    if (cooperative.registered_by_user_id !== actorUserId) {
+      throw serviceError("You do not own this cooperative.", "FORBIDDEN", 403);
+    }
+  }
 
   const agentProfile = await getActiveAgentProfile(
     agentUserId,
     input.cooperative_id,
   );
+  if (actorRole === "cooperative") {
+    const membership = await CooperativeMembership.findOne({ where: { cooperative_id: input.cooperative_id, farmer_user_id: farmerUserId, status: "active" } as any });
+    if (!membership) {
+      throw serviceError("Farmer must be an active cooperative member before assignment.", "INVALID_OPERATION");
+    }
+  }
 
   const existing = await FarmerAgentRelationship.findOne({
     where: {
@@ -912,7 +938,11 @@ export async function createRelationship(
     consent_method: "in_app",
     requested_by_user_id: actorUserId,
     consent_expires_at: input.expires_at ?? null,
-  });
+    assigned_by_user_id: actorRole === "cooperative" ? actorUserId : null,
+    assignment_note: input.assignment_note ?? null,
+    responsibilities: input.responsibilities ?? null,
+    consent_required: true,
+  } as any);
 
   for (const permissionKey of input.permissions ?? []) {
     await FarmerAgentPermission.create({
@@ -926,8 +956,8 @@ export async function createRelationship(
     agent_user_id: agentUserId,
     farmer_user_id: farmerUserId,
     cooperative_id: input.cooperative_id,
-    action: "agent_relationship_requested",
-    description: "Farmer consent requested for cooperative agent access.",
+    action: actorRole === "cooperative" ? "farmer_agent_assigned_pending_consent" : "agent_relationship_requested",
+    description: actorRole === "cooperative" ? "Cooperative assigned farmer to agent pending farmer consent." : "Farmer consent requested for cooperative agent access.",
     resource_type: "farmer_agent_relationship",
     resource_id: relationship.id,
     action_result: "pending",
@@ -1054,10 +1084,11 @@ export async function grantConsent(
     await relationship.update(
       {
         status: "active",
-        consent_method: input.method,
+        consent_method: (input.method === "assisted_in_person" ? "cooperative_assisted" : input.method) as any,
         consent_given_at: relationship.consent_given_at ?? new Date(),
         consent_expires_at: input.expires_at ?? relationship.consent_expires_at,
-      },
+        consent_verified_at: (input.method === "assisted_in_person" || input.method === "cooperative_assisted") ? null : new Date(),
+      } as any,
       { transaction },
     );
 
@@ -1100,8 +1131,16 @@ export async function grantConsent(
         ip_address: requestContext.ip ?? null,
         user_agent: requestContext.userAgent ?? null,
         metadata: { permissions: input.permissions },
+        recorded_by_user_id: (input as any).recorded_by_user_id ?? farmerUserId,
+        witness_name: (input as any).witness_name ?? null,
+        witness_contact: (input as any).witness_contact ?? null,
+        witness_relationship: (input as any).witness_relationship ?? null,
+        evidence_reference: (input as any).evidence_reference ?? null,
+        language_used: (input as any).language_used ?? null,
+        farmer_statement: (input as any).farmer_statement ?? null,
+        verification_status: (input as any).method === "assisted_in_person" || (input as any).method === "cooperative_assisted" ? "PENDING" : "VERIFIED",
         created_at: new Date(),
-      },
+      } as any,
       { transaction },
     );
   });
@@ -1160,10 +1199,11 @@ export async function revokeRelationship(
     );
   }
 
+  const nextStatus = relationship.status === "pending" ? "rejected" : "revoked";
   await sequelize.transaction(async (transaction) => {
     await relationship.update(
       {
-        status: "revoked",
+        status: nextStatus,
         consent_revoked_at: new Date(),
         revoked_by_user_id: farmerUserId,
         rejection_reason: reason,
@@ -1180,13 +1220,15 @@ export async function revokeRelationship(
         farmer_user_id: relationship.farmer_user_id,
         agent_user_id: relationship.agent_user_id,
         cooperative_id: relationship.cooperative_id,
-        action: "consent_revoked",
+        action: nextStatus === "rejected" ? "consent_rejected" : "consent_revoked",
         method: "in_app",
         ip_address: requestContext.ip ?? null,
         user_agent: requestContext.userAgent ?? null,
         metadata: { reason },
+        recorded_by_user_id: farmerUserId,
+        verification_status: "VERIFIED",
         created_at: new Date(),
-      },
+      } as any,
       { transaction },
     );
   });
@@ -1195,12 +1237,19 @@ export async function revokeRelationship(
     agent_user_id: relationship.agent_user_id,
     farmer_user_id: relationship.farmer_user_id,
     cooperative_id: relationship.cooperative_id,
-    action: "farmer_consent_revoked",
+    action: nextStatus === "rejected" ? "farmer_consent_rejected" : "farmer_consent_revoked",
     description: reason,
     resource_type: "farmer_agent_relationship",
     resource_id: relationship.id,
-    action_result: "revoked",
+    action_result: nextStatus,
   });
+
+  // Revoke agent sessions to enforce immediate access removal.
+  try {
+    const { logoutAllSessions } = await import("../auth/auth.service.js");
+    const remaining = await FarmerAgentRelationship.count({ where: { agent_user_id: relationship.agent_user_id, status: "active" } as any });
+    if (remaining === 0) await logoutAllSessions(relationship.agent_user_id);
+  } catch (e) { console.error("Failed to revoke agent sessions on consent change", e); }
 
   await safeNotify({
     user_id: relationship.agent_user_id,
@@ -1209,8 +1258,20 @@ export async function revokeRelationship(
     related_entity_type: "farmer_agent_relationship",
     related_entity_id: relationship.id,
     action_url: "/agents/me/relationships",
-    dedupe_key: `relationship_revoked:${relationship.id}`,
+    dedupe_key: `relationship_${nextStatus}:${relationship.id}`,
   });
+  const coop = await CooperativeProfile.findByPk(relationship.cooperative_id);
+  if (coop?.registered_by_user_id) {
+    await safeNotify({
+      user_id: coop.registered_by_user_id,
+      notification_type: "agent_relationship_revoked",
+      variables: { reason },
+      related_entity_type: "farmer_agent_relationship",
+      related_entity_id: relationship.id,
+      action_url: "/cooperatives/agents",
+      dedupe_key: `relationship_${nextStatus}_coop:${relationship.id}`,
+    } as any).catch(() => {});
+  }
 
   return buildRelationshipData(relationship);
 }

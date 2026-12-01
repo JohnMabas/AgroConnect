@@ -79,6 +79,12 @@ export interface FarmerAgentRelationshipData {
   consent_revoked_at: Date | null;
   revoked_by_user_id: string | null;
   rejection_reason: string | null;
+  assigned_by_user_id?: string | null;
+  assignment_note?: string | null;
+  responsibilities?: Record<string, unknown> | string[] | null;
+  consent_required?: boolean;
+  consent_verified_at?: Date | null;
+  consent_verified_by_user_id?: string | null;
   permissions: FarmerAgentPermissionData[];
   created_at: Date;
   updated_at: Date;
@@ -95,6 +101,14 @@ export interface FarmerConsentRecordData {
   ip_address: string | null;
   user_agent: string | null;
   metadata: Record<string, unknown> | null;
+  recorded_by_user_id?: string | null;
+  witness_name?: string | null;
+  witness_contact?: string | null;
+  witness_relationship?: string | null;
+  evidence_reference?: string | null;
+  language_used?: string | null;
+  farmer_statement?: string | null;
+  verification_status?: "PENDING" | "VERIFIED" | "REJECTED";
   created_at: Date;
 }
 

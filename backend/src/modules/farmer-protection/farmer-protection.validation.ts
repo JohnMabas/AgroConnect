@@ -12,6 +12,14 @@ export const AGENT_PERMISSION_KEYS = [
   "view_earnings",
   "contact_buyers",
   "share_market_info",
+  "assist_profile",
+  "create_listings",
+  "upload_photos",
+  "update_inventory",
+  "view_offers",
+  "coordinate_collection",
+  "assist_delivery",
+  "general_support",
 ] as const;
 
 export type AgentPermissionKey = (typeof AGENT_PERMISSION_KEYS)[number];
@@ -48,6 +56,8 @@ export const CreateRelationshipSchema = z.object({
   agent_user_id: uuid.optional(),
   cooperative_id: uuid,
   permissions: z.array(AgentPermissionKeySchema).min(1).optional(),
+  responsibilities: z.array(z.string().trim().min(1).max(120)).optional(),
+  assignment_note: z.string().trim().max(2000).optional(),
   expires_at: z.coerce.date().optional(),
 });
 
@@ -56,9 +66,16 @@ export type CreateRelationshipInput = z.infer<typeof CreateRelationshipSchema>;
 export const GrantConsentSchema = z.object({
   permissions: z.array(AgentPermissionKeySchema).min(1),
   method: z
-    .enum(["in_app", "sms", "ussd", "voice", "cooperative_assisted"])
+    .enum(["in_app", "sms", "ussd", "voice", "cooperative_assisted", "assisted_in_person"])
     .default("in_app"),
   expires_at: z.coerce.date().optional(),
+  witness_name: z.string().trim().max(200).optional(),
+  witness_contact: z.string().trim().max(100).optional(),
+  witness_relationship: z.string().trim().max(100).optional(),
+  evidence_reference: z.string().trim().max(512).optional(),
+  language_used: z.string().trim().max(50).optional(),
+  farmer_statement: z.string().trim().max(2000).optional(),
+  recorded_by_user_id: uuid.optional(),
 });
 
 export type GrantConsentInput = z.infer<typeof GrantConsentSchema>;
