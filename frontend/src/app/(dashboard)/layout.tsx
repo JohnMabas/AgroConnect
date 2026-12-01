@@ -197,6 +197,8 @@ function getNavLinks(user: SafeUser) {
           </svg>
         ),
       },
+      { href: "/agent/invitations", label: "Invitations", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"/><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"/></svg>) },
+      { href: "/agent/assisted-registration", label: "Register Farmer", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M8 9a3 3 0 100-6 3 3 0 000 6zM8 11a6 6 0 016 6H2a6 6 0 016-6zM16 7a1 1 0 10-2 0v1h-1a1 1 0 100 2h1v1a1 1 0 102 0v-1h1a1 1 0 100-2h-1V7z"/></svg>) },
       {
         href: "/profile",
         label: "Profile",
@@ -230,6 +232,17 @@ function getNavLinks(user: SafeUser) {
           </svg>
         ),
       },
+      {
+        href: "/cooperatives/agents",
+        label: "Agents",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M10 2a4 4 0 100 8 4 4 0 000-8zm-7 16a7 7 0 1114 0H3z"/></svg>
+        ),
+      },
+      { href: "/cooperatives/agent-invitations", label: "Invitations", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M2 5a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V5z"/></svg>) },
+      { href: "/cooperatives/agent-applications", label: "Applications", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M4 3h12v14H4z"/></svg>) },
+      { href: "/cooperatives/assignments", label: "Assignments", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M4 4h12v2H4V4zm0 5h12v2H4V9zm0 5h8v2H4v-2z"/></svg>) },
+      { href: "/cooperatives/assisted-registrations", label: "Assisted Reg.", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M10 2a4 4 0 100 8 4 4 0 000-8zm-7 16a7 7 0 1114 0H3z"/></svg>) },
       {
         href: "/profile",
         label: "Profile",
@@ -305,6 +318,7 @@ function getNavLinks(user: SafeUser) {
           </svg>
         ),
       },
+      { href: "/farmer/agent-access", label: "Agent Access", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path fillRule="evenodd" d="M10 2a4 4 0 00-4 4v1H5a2 2 0 00-2 2v7a2 2 0 002 2h10a2 2 0 002-2V9a2 2 0 00-2-2h-1V6a4 4 0 00-4-4zm2 5V6a2 2 0 10-4 0v1h4z" clipRule="evenodd"/></svg>) },
       {
         href: "/cooperatives/membership",
         label: "Cooperatives",
