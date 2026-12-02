@@ -208,10 +208,16 @@ Never commit `.env` files or real credentials.
 | `TEST_DATABASE_URL` | Tests only | Isolated test database (database name or hostname must include `test`). |
 | `TEST_DB_SSL` | Tests only | `true` if the test database requires TLS. |
 | `TEST_DB_SSL_VERIFY` | Tests only | `false` to skip certificate verification for tests. |
-| `UPLOAD_STORAGE_PATH` | No | Directory for locally stored listing images. Defaults to `uploads`. |
-| `UPLOAD_PUBLIC_PREFIX` | No | Public URL prefix for locally stored images. Defaults to `/uploads`. |
+| `UPLOAD_STORAGE_PATH` | Migration only | Legacy local upload root, used only by the one-off Cloudinary migration script. Defaults to `uploads`. |
+| `UPLOAD_PUBLIC_PREFIX` | Migration only | Legacy local upload URL prefix, used only by the one-off Cloudinary migration script. Defaults to `/uploads`. |
 | `UPLOAD_MAX_FILE_SIZE_BYTES` | No | Maximum image upload size. Defaults to 5 MiB. |
 | `UPLOAD_MAX_IMAGES_PER_LISTING` | No | Maximum images per listing. Defaults to `5`. |
+| `CLOUDINARY_CLOUD_NAME` | **Required** | Cloudinary cloud name. Backend only; the frontend uses its own public `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`. |
+| `CLOUDINARY_API_KEY` | **Required** | Cloudinary API key. Backend only. |
+| `CLOUDINARY_API_SECRET` | **Required** | Cloudinary API secret. Backend only; never commit or expose it. |
+| `CLOUDINARY_PUBLIC_FOLDER` | No | Folder prefix for public images. Defaults to `agroconnect`; listing images use `agroconnect/listings`. |
+| `CLOUDINARY_UPLOAD_TIMEOUT_MS` | No | Cloudinary upload timeout in ms. Defaults to `30000`. |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | **Frontend** | Public Cloudinary cloud name used to scope `next/image` remote patterns. |
 | `ORDER_RESERVATION_MINUTES` | No | Minutes an unpaid order keeps inventory reserved. Defaults to `30`. |
 | `ORDER_RESERVATION_SWEEP_INTERVAL_SECONDS` | No | Interval for the in-process reservation-expiry sweep. Defaults to `60`. |
 | `PAYSTACK_SECRET_KEY` | Payments | Paystack secret key used for API calls and legacy webhook signatures. Never expose it to the frontend. |
@@ -1873,7 +1879,7 @@ Add the Aiven CA certificate as a Render **Secret File** named `aiven-ca.pem`.
 - **Marketplace features:** Phase 6 implements authenticated marketplace discovery and buyer requests. Phase 7 implements farmer–buyer messaging. Phase 8 implements offers and negotiation. Phase 9 implements orders, inventory reservations and Paystack payments. Phase 10 implements transporter management and delivery coordination. Phase 11 implements persistent notifications and delivery preferences. Phase 12 implements reviews, moderation, structured verification and trust indicators. Phase 13 implements normalized market prices, moderated observations, supply/demand/transaction analytics and deterministic market insights.
 - **Messaging notifications:** Phase 11 persists in-app new-message notifications and emits `notification:new`, but intentionally suppresses email and SMS for chat messages to avoid spam.
 - **Account recovery / password reset:** Not implemented. Belongs to a future phase.
-- **File uploads:** Produce listing images support secure multipart uploads to a local development adapter. Verification documents use a separate private local adapter and are never served as static files. Profile image and cooperative logo uploads (`profile_image_url`, `logo_url`) are not implemented and still accept a manually supplied URL. Production object storage (for example S3-compatible storage) is not configured; Render's filesystem is ephemeral, so a durable storage adapter must be added before production use.
+- **File uploads:** Produce listing, produce type, farmer farm and profile images support secure multipart uploads and are stored in Cloudinary under `agroconnect/*`. Backend startup requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`; the frontend needs `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` for `next/image`. Verification documents use a separate private adapter and are never served as static files. Cooperative logo uploads (`logo_url`) still accept a manually supplied URL.
 - **Public listing discovery:** Phase 5 exposes produce categories/types publicly and published listing details by ID. Phase 6 adds authenticated marketplace discovery for listings and buyer requests. Full marketplace and buyer-request frontend screens are not yet implemented.
 - **Messaging frontend:** Phase 7 provides the REST API and Socket.IO backend only. Conversation, chat and unread-count frontend screens are not yet implemented.
 - **Offers frontend:** Phase 8 provides the REST API and realtime backend only. Offer creation, negotiation history and offer-management screens are not yet implemented.

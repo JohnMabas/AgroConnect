@@ -1,3 +1,5 @@
 # Render and Aiven deployment
 
 Create Aiven PostgreSQL and download its CA. Create the backend from `render.yaml` (`backend` root); Render builds with `npm install && npm run build`, runs `npm run db:migrate` pre-deploy, then `npm start`. Set production variables from `backend/.env.example`, upload the CA as a Render secret file, configure Paystack webhook `/api/payments/paystack/webhook`, verified Brevo sender, Africa's Talking, and AI credentials as applicable. Verify `/api/health`, logs, CORS and shutdown before pilot traffic.
+
+Public images (listing, produce, farm and profile photos) are stored in Cloudinary. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` on the backend, plus `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` on the frontend. `render.yaml` includes these variables; confirm they are present on the deployed service, then upload a listing photo and verify the returned `image_url` is an `https://res.cloudinary.com/...` URL that renders on the marketplace and listing detail pages.

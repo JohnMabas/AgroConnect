@@ -32,8 +32,6 @@ services:
         sync: false
       - key: STORAGE_DRIVER
         value: "cloudinary"
-      - key: PUBLIC_IMAGE_STORAGE_DRIVER
-        value: "cloudinary"
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
@@ -43,7 +41,7 @@ services:
       - key: CLOUDINARY_PUBLIC_FOLDER
         value: "agroconnect"
       - key: CLOUDINARY_UPLOAD_TIMEOUT_MS
-        value: "15000"
+        value: "30000"
       - key: CLOUDINARY_DELETE_TIMEOUT_MS
         value: "15000"
       - key: REQUEST_TIMEOUT_MS
@@ -60,4 +58,6 @@ services:
     healthCheckPath: /
     envVars:
       - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
         sync: false

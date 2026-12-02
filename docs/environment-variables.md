@@ -13,3 +13,10 @@
 - Localization: `LOCALIZATION_DEFAULT_LANGUAGE`, `LOCALIZATION_SUPPORTED_LANGUAGES`, `LOCALIZATION_REVIEWED_LANGUAGES`. Only reviewed languages are used for critical payment, consent, approval and safety messages; all others fall back to English.
 
 See [`phase17-telecom-localization.md`](./phase17-telecom-localization.md) for callback contracts, menus and sandbox/production notes.
+
+## Public image storage
+
+- Listing, produce, farm and profile images are always stored in Cloudinary. The old local public-image driver and `/uploads` static route have been removed.
+- Cloudinary credentials are required at backend startup: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Keep these backend-only and never use a `NEXT_PUBLIC_` prefix.
+- `CLOUDINARY_PUBLIC_FOLDER` defaults to `agroconnect`; listing uploads land in `agroconnect/listings`. `CLOUDINARY_UPLOAD_TIMEOUT_MS` defaults to 30000 ms; `CLOUDINARY_DELETE_TIMEOUT_MS` defaults to 15000 ms.
+- The frontend needs only the public cloud name: `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`. It scopes `next/image` `remotePatterns` to `https://res.cloudinary.com/<CLOUD_NAME>/**`.
