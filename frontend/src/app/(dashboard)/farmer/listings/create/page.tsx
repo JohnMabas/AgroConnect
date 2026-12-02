@@ -152,7 +152,9 @@ export default function CreateListingPage() {
     const total = files.length;
     const percentages = new Array<number>(total).fill(0);
     const completedState = { completed: 0, total };
-    setUploadProgress({ ...completedState, percent: 0 });
+    if (total > 0) {
+      setUploadProgress({ ...completedState, percent: 0 });
+    }
 
     await mapWithConcurrency(files, 2, async (image, index) => {
       try {
@@ -220,6 +222,7 @@ export default function CreateListingPage() {
     setSaving(true);
     setSaveError("");
     let createdId: string | null = null;
+    let imagesUploaded = false;
     try {
       const payload = listingFormToPayload(form);
       const createRes = await listingsApi.create(token, payload);
@@ -236,6 +239,7 @@ export default function CreateListingPage() {
         setSaveError(result.message ?? "Some photos could not be uploaded. Retry below.");
         return;
       }
+      imagesUploaded = true;
       setUploadProgress(null);
       setPendingUpload(null);
 
@@ -247,7 +251,11 @@ export default function CreateListingPage() {
     } catch (err) {
       if (createdId) {
         const apiErr = err as ApiError;
-        setPendingUpload({ listingId: createdId, files: images, publish });
+        setPendingUpload({
+          listingId: createdId,
+          files: imagesUploaded ? [] : images,
+          publish,
+        });
         setSaveError(
           apiErr.message ?? "Your listing was saved, but the photos could not be uploaded.",
         );
