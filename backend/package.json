@@ -23,6 +23,7 @@
     "db:seed:undo:all": "npm run build && node dist/database/run-seeders.js down:all",
     "db:seed:status": "npm run build && node dist/database/run-seeders.js status",
     "db:find-missing-listing-images": "tsx scripts/find-missing-listing-images.ts",
+    "db:migrate-listing-images-cloudinary": "tsx scripts/migrate-local-listing-images-to-cloudinary.ts",
     "admin:create": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
@@ -63,6 +64,11 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "axios": "^1.20.0",
+    "body-parser": "2.4.0",
+    "joi": "^18.3.1"
   }
 }
