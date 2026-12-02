@@ -66,6 +66,13 @@ export interface PaginatedListings {
   total_pages: number;
 }
 
+export interface ListingStats {
+  active_listings: number;
+  available_quantity: number;
+  reserved_quantity: number;
+  sold_quantity: number;
+}
+
 export interface InventoryAdjustmentData {
   id: string;
   listing_id: string;

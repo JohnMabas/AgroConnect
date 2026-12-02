@@ -7,6 +7,7 @@ import {
   createListingHandler,
   listPublicListingsHandler,
   getMyListingsHandler,
+  getMyListingStatsHandler,
   getListingByIdHandler,
   updateListingHandler,
   publishListingHandler,
@@ -41,6 +42,9 @@ export function createListingsRouter(): Router {
 
   // GET /api/listings/me — my listings, paginated (must be before /:id)
   router.get("/me", authenticate, getMyListingsHandler);
+
+  // GET /api/listings/me/stats — aggregated dashboard stats
+  router.get("/me/stats", authenticate, getMyListingStatsHandler);
 
   // GET /api/listings/:id — public, with optional auth so owners can read drafts
   router.get("/:id", optionalAuthenticate, getListingByIdHandler);

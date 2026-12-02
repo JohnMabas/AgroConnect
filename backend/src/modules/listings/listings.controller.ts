@@ -9,6 +9,7 @@ import {
   createListing,
   listPublishedListings,
   getMyListings,
+  getMyListingStats,
   getListingById,
   updateListing,
   publishListing,
@@ -136,6 +137,26 @@ export async function getMyListingsHandler(
 
     const result = await getMyListings(req.user.sub, page, limit);
     res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ─── GET /api/listings/me/stats ───────────────────────────────────────────────
+
+export async function getMyListingStatsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+
+    const stats = await getMyListingStats(req.user.sub);
+    res.json({ success: true, data: { stats } });
   } catch (err) {
     next(err);
   }
