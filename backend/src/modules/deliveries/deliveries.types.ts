@@ -127,3 +127,11 @@ export interface DeliverySummaryData {
   active: number;
   by_status: Record<DeliveryStatus, number>;
 }
+
+export interface MyDeliveryStats {
+  awaiting_acceptance: number;
+  accepted: number;
+  active: number;
+  completed: number;
+  failed: number;
+}

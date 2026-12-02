@@ -7,6 +7,7 @@ import {
   createBuyerRequestHandler,
   listBuyerRequestsHandler,
   getMyBuyerRequestsHandler,
+  getMyBuyerRequestStatsHandler,
   getBuyerRequestByIdHandler,
   updateBuyerRequestHandler,
   pauseBuyerRequestHandler,
@@ -27,6 +28,9 @@ export function createBuyerRequestsRouter(): Router {
 
   // GET /api/buyer-requests/me — the authenticated user's requests
   router.get("/me", authenticate, getMyBuyerRequestsHandler);
+
+  // GET /api/buyer-requests/me/stats — aggregated dashboard stats
+  router.get("/me/stats", authenticate, getMyBuyerRequestStatsHandler);
 
   // GET /api/buyer-requests/:id — open requests are public; owners see all
   router.get("/:id", optionalAuthenticate, getBuyerRequestByIdHandler);

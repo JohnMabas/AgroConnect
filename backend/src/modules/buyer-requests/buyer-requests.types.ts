@@ -49,3 +49,9 @@ export interface PaginatedBuyerRequests {
   limit: number;
   total_pages: number;
 }
+
+export interface BuyerRequestStats {
+  active_requests: number;
+  fulfilled_requests: number;
+  closed_requests: number;
+}

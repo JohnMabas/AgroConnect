@@ -11,6 +11,7 @@ import {
   createBuyerRequest,
   getBuyerRequestById,
   getMyBuyerRequests,
+  getMyBuyerRequestStats,
   listOpenBuyerRequests,
   updateBuyerRequest,
   pauseBuyerRequest,
@@ -152,6 +153,23 @@ export async function getMyBuyerRequestsHandler(
 
     const result = await getMyBuyerRequests(req.user!.sub, parsed.data);
     res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ─── GET /api/buyer-requests/me/stats ────────────────────────────────────────
+
+export async function getMyBuyerRequestStatsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!requireAuth(req, res)) return;
+
+    const stats = await getMyBuyerRequestStats(req.user!.sub);
+    res.json({ success: true, data: { stats } });
   } catch (err) {
     next(err);
   }

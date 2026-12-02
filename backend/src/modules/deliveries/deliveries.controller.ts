@@ -24,6 +24,7 @@ import {
   getOrderDelivery,
   listDeliveries,
   listMyDeliveries,
+  getMyDeliveryStats,
   reportDeliveryProblem,
   updateDeliveryLocation,
   updateDeliveryStatus,
@@ -187,6 +188,22 @@ export async function listMyDeliveriesHandler(
 
     const result = await listMyDeliveries(req.user!.sub, parsed.data);
     res.json({ success: true, data: result });
+  } catch (err) {
+    handleServiceError(err, res, next);
+  }
+}
+
+export async function getMyDeliveryStatsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!requireAuth(req, res)) return;
+    res.json({
+      success: true,
+      data: { stats: await getMyDeliveryStats(req.user!.sub) },
+    });
   } catch (err) {
     handleServiceError(err, res, next);
   }

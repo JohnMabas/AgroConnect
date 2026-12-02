@@ -11,7 +11,10 @@ import {
   suspendTransporterHandler,
   updateTransporterProfileHandler,
 } from "./transporters.controller.js";
-import { listMyDeliveriesHandler } from "../deliveries/deliveries.controller.js";
+import {
+  getMyDeliveryStatsHandler,
+  listMyDeliveriesHandler,
+} from "../deliveries/deliveries.controller.js";
 
 const profileWriteLimiter = createFixedWindowLimiter({
   windowMs: 60 * 60 * 1000,
@@ -34,6 +37,7 @@ export function createTransportersRouter(): Router {
 
   router.get("/available", listAvailableTransportersHandler);
   router.get("/my-deliveries", listMyDeliveriesHandler);
+  router.get("/my-deliveries/stats", getMyDeliveryStatsHandler);
 
   router.patch(
     "/:id/approve",

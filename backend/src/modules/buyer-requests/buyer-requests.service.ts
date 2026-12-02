@@ -1,5 +1,6 @@
 import {
   Op,
+  QueryTypes,
   type Includeable,
   type Order,
   type Transaction,
@@ -14,6 +15,7 @@ import {
 import { normalizeDecimal } from "../listings/decimal.js";
 import type {
   BuyerRequestData,
+  BuyerRequestStats,
   BuyerRequestStatus,
   PaginatedBuyerRequests,
   PublicBuyerData,
@@ -384,6 +386,35 @@ export async function getMyBuyerRequests(
     page: filters.page,
     limit: filters.limit,
     total_pages: Math.ceil(count / filters.limit),
+  };
+}
+
+/**
+ * Aggregate dashboard statistics for the authenticated buyer in a single
+ * query, so the dashboard never has to download a full request page.
+ */
+export async function getMyBuyerRequestStats(
+  userId: string,
+): Promise<BuyerRequestStats> {
+  await expireBuyerRequests();
+
+  const [row] = (await sequelize.query(
+    `SELECT
+       COUNT(CASE WHEN status IN ('open', 'paused') THEN 1 END)::int AS active_requests,
+       COUNT(CASE WHEN status = 'fulfilled' THEN 1 END)::int AS fulfilled_requests,
+       COUNT(CASE WHEN status IN ('cancelled', 'expired') THEN 1 END)::int AS closed_requests
+     FROM buyer_requests
+     WHERE buyer_user_id = :userId`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<Record<string, string | number | null>>;
+
+  return {
+    active_requests: Number(row?.active_requests ?? 0),
+    fulfilled_requests: Number(row?.fulfilled_requests ?? 0),
+    closed_requests: Number(row?.closed_requests ?? 0),
   };
 }
 

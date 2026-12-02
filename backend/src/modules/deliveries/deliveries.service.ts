@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   Op,
+  QueryTypes,
   UniqueConstraintError,
   col,
   fn,
@@ -46,6 +47,7 @@ import type {
   DeliveryLocationPingData,
   DeliveryOrderSummary,
   DeliverySummaryData,
+  MyDeliveryStats,
   PaginatedDeliveries,
   UpdateDeliveryLocationResult,
 } from "./deliveries.types.js";
@@ -644,6 +646,37 @@ export async function listMyDeliveries(
     page: filters.page,
     limit: filters.limit,
     total_pages: Math.ceil(total / filters.limit),
+  };
+}
+
+/**
+ * Aggregate dashboard statistics for the authenticated transporter in a
+ * single query, so the dashboard never has to run one count per status.
+ */
+export async function getMyDeliveryStats(
+  userId: string,
+): Promise<MyDeliveryStats> {
+  const [row] = (await sequelize.query(
+    `SELECT
+       COUNT(CASE WHEN status = 'assigned' THEN 1 END)::int AS awaiting_acceptance,
+       COUNT(CASE WHEN status = 'accepted' THEN 1 END)::int AS accepted,
+       COUNT(CASE WHEN status IN ('picked_up', 'in_transit') THEN 1 END)::int AS active,
+       COUNT(CASE WHEN status = 'completed' THEN 1 END)::int AS completed,
+       COUNT(CASE WHEN status = 'failed' THEN 1 END)::int AS failed
+     FROM deliveries
+     WHERE transporter_id = :userId`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<Record<string, string | number | null>>;
+
+  return {
+    awaiting_acceptance: Number(row?.awaiting_acceptance ?? 0),
+    accepted: Number(row?.accepted ?? 0),
+    active: Number(row?.active ?? 0),
+    completed: Number(row?.completed ?? 0),
+    failed: Number(row?.failed ?? 0),
   };
 }
 
