@@ -1,5 +1,13 @@
 import type { NextConfig } from "next";
 
+const cloudinaryCloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+
+if (!cloudinaryCloudName) {
+  throw new Error(
+    "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME is required. Add it to frontend/.env.",
+  );
+}
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -42,7 +50,7 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "res.cloudinary.com",
-        pathname: "/**",
+        pathname: `/${cloudinaryCloudName}/**`,
       },
     ],
   },

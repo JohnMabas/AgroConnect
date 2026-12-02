@@ -216,6 +216,7 @@ function ProduceCard({
             alt={type.name}
             className="h-full w-full object-cover"
             placeholder="🌿"
+            sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
           />
         ) : (
           <span className="text-4xl" aria-hidden="true">

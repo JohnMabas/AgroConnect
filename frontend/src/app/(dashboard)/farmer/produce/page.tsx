@@ -7,11 +7,9 @@ import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   listingsApi,
-  mediaUrl,
   type ListingData,
   type ApiError,
 } from "@/lib/api";
-import { cardImageUrl } from "@/lib/cloudinary";
 import { ListingImage } from "@/components/listings/listing-image";
 
 // ─── Types / constants ────────────────────────────────────────────────────────
@@ -98,10 +96,11 @@ function ProduceCard({ listing, busy, onAction }: ProduceCardProps) {
         <div className="h-36 w-full shrink-0 overflow-hidden rounded-t-2xl sm:h-auto sm:w-28 sm:rounded-l-2xl sm:rounded-tr-none">
           {primary ? (
             <ListingImage
-              src={cardImageUrl(mediaUrl(primary.image_url))}
+              src={primary.image_url}
               alt={listing.title}
               className="h-full w-full object-cover"
               loading="lazy"
+              sizes="(min-width: 640px) 112px, 100vw"
             />
           ) : (
             <div

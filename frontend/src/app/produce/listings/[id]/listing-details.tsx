@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { listingsApi, mediaUrl, type ListingData } from "@/lib/api";
-import { detailImageUrl, thumbnailImageUrl } from "@/lib/cloudinary";
+import { listingsApi, type ListingData } from "@/lib/api";
 import { StatusBadge } from "@/components/listings/status-badge";
 import { ListingImage } from "@/components/listings/listing-image";
 
@@ -93,9 +92,10 @@ export default function ListingDetailsPage({ listingId }: { listingId: string })
           <div className="aspect-square overflow-hidden rounded-xl bg-fresh-green/10">
             {image ? (
               <ListingImage
-                src={detailImageUrl(mediaUrl(image.image_url))}
+                src={image.image_url}
                 alt={listing.title}
                 className="h-full w-full object-cover"
+                sizes="(min-width: 768px) 45vw, 100vw"
               />
             ) : (
               <div
@@ -123,9 +123,10 @@ export default function ListingDetailsPage({ listingId }: { listingId: string })
                     }`}
                   >
                     <ListingImage
-                      src={thumbnailImageUrl(mediaUrl(item.image_url))}
+                      src={item.image_url}
                       alt=""
                       className="h-full w-full object-cover"
+                      sizes="80px"
                     />
                   </button>
                 </li>

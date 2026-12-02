@@ -6,12 +6,10 @@ import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   listingsApi,
-  mediaUrl,
   type ApiError,
   type ListingData,
   type ListingImageData,
 } from "@/lib/api";
-import { thumbnailImageUrl } from "@/lib/cloudinary";
 import {
   LISTING_UNITS,
   MAX_IMAGES_PER_LISTING,
@@ -611,9 +609,10 @@ export default function EditListingClient({ listingId }: { listingId: string }) 
                 className="overflow-hidden rounded-xl border border-deep-navy/10 bg-soft-bg"
               >
                 <ListingImage
-                  src={thumbnailImageUrl(mediaUrl(image.image_url))}
+                  src={image.image_url}
                   alt={`Listing photo ${image.display_order + 1}`}
                   className="h-32 w-full object-cover"
+                  sizes="(min-width: 640px) 33vw, 50vw"
                 />
                 <div className="flex flex-wrap gap-2 p-2">
                   <button

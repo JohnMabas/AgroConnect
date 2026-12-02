@@ -5,8 +5,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { marketplaceApi, mediaUrl, type ListingData, type ApiError } from "@/lib/api";
-import { detailImageUrl, thumbnailImageUrl } from "@/lib/cloudinary";
+import { marketplaceApi, type ListingData, type ApiError } from "@/lib/api";
 import { getUserIdFromToken } from "@/lib/session";
 import { resolveConversationForContext } from "@/lib/messaging";
 import { SiteHeader } from "@/components/site-header";
@@ -352,9 +351,10 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
                 <div className="aspect-[4/3] overflow-hidden rounded-xl bg-soft-bg">
                   {currentImage ? (
                     <ListingImage
-                      src={detailImageUrl(mediaUrl(currentImage.image_url))}
+                      src={currentImage.image_url}
                       alt={listing.title}
                       className="h-full w-full object-cover"
+                      sizes="(min-width: 768px) 50vw, 100vw"
                     />
                   ) : (
                     <div
@@ -382,9 +382,10 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
                           }`}
                         >
                           <ListingImage
-                            src={thumbnailImageUrl(mediaUrl(img.image_url))}
+                            src={img.image_url}
                             alt=""
                             className="h-full w-full object-cover"
+                            sizes="64px"
                           />
                         </button>
                       </li>

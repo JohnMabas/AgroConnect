@@ -9,13 +9,11 @@ import { SiteFooter } from "@/components/site-footer";
 import {
   marketplaceApi,
   produceApi,
-  mediaUrl,
   type ListingData,
   type ProduceCategoryData,
   type ProduceTypeData,
   type ApiError,
 } from "@/lib/api";
-import { cardImageUrl } from "@/lib/cloudinary";
 import { Pagination, EmptyState, Alert } from "@/components/ui";
 import { ListingImage } from "@/components/listings/listing-image";
 
@@ -55,10 +53,11 @@ function ListingCard({ listing }: { listing: ListingData }) {
       <div className="aspect-[4/3] w-full overflow-hidden rounded-t-2xl bg-soft-bg">
         {primary ? (
           <ListingImage
-            src={cardImageUrl(mediaUrl(primary.image_url))}
+            src={primary.image_url}
             alt={listing.title}
             className="h-full w-full object-cover"
             loading="lazy"
+            sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw"
           />
         ) : (
           <div

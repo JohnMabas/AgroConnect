@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { mediaUrl, type ListingData } from "@/lib/api";
-import { thumbnailImageUrl } from "@/lib/cloudinary";
+import type { ListingData } from "@/lib/api";
 import { StatusBadge } from "./status-badge";
 import { QuantityDisplay } from "./quantity-display";
 import { ListingImage } from "./listing-image";
@@ -48,9 +47,10 @@ export function ListingCard({ listing, busy, onAction }: ListingCardProps) {
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-fresh-green/10">
             {primary ? (
               <ListingImage
-                src={thumbnailImageUrl(mediaUrl(primary.image_url))}
+                src={primary.image_url}
                 alt={listing.title}
                 className="h-full w-full object-cover"
+                sizes="64px"
               />
             ) : (
               <span
