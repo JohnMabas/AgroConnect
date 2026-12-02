@@ -63,19 +63,26 @@ async function cloudinaryAssetExists(publicId: string): Promise<boolean> {
 }
 
 async function localFileExists(storageKey: string): Promise<boolean> {
-  const absolutePath = path.resolve(env.UPLOAD_STORAGE_PATH, storageKey);
   const root = path.resolve(env.UPLOAD_STORAGE_PATH);
-  if (absolutePath !== root && !absolutePath.startsWith(`${root}${path.sep}`)) {
-    return false;
+  const candidates = [
+    path.resolve(root, "public", storageKey),
+    path.resolve(root, storageKey),
+  ];
+
+  for (const absolutePath of candidates) {
+    if (absolutePath !== root && !absolutePath.startsWith(`${root}${path.sep}`)) {
+      continue;
+    }
+    try {
+      await access(absolutePath);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT") throw error;
+    }
   }
-  try {
-    await access(absolutePath);
-    return true;
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return false;
-    throw error;
-  }
+
+  return false;
 }
 
 async function main(): Promise<void> {
