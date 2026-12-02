@@ -148,6 +148,16 @@ function parseAiProvider(value: string | undefined): "dev" | "openai_compatible"
   return provider;
 }
 
+function requireCloudinaryValue(name: string, value: string | undefined): string {
+  const resolved = optionalString(value);
+  if (!resolved) {
+    throw new Error(
+      `Missing required environment variable ${name}. Public image uploads require Cloudinary.`,
+    );
+  }
+  return resolved;
+}
+
 const NODE_ENV = parseNodeEnvironment(process.env.NODE_ENV);
 const DATABASE_URL = optionalString(process.env.DATABASE_URL);
 const DATABASE_URL_REQUESTS_SSL =
@@ -158,6 +168,18 @@ const AI_API_KEY = optionalString(process.env.AI_API_KEY);
 const AI_MODEL = optionalString(process.env.AI_MODEL);
 const AI_BASE_URL =
   optionalString(process.env.AI_BASE_URL) ?? "https://api.openai.com/v1";
+const CLOUDINARY_CLOUD_NAME = requireCloudinaryValue(
+  "CLOUDINARY_CLOUD_NAME",
+  process.env.CLOUDINARY_CLOUD_NAME,
+);
+const CLOUDINARY_API_KEY = requireCloudinaryValue(
+  "CLOUDINARY_API_KEY",
+  process.env.CLOUDINARY_API_KEY,
+);
+const CLOUDINARY_API_SECRET = requireCloudinaryValue(
+  "CLOUDINARY_API_SECRET",
+  process.env.CLOUDINARY_API_SECRET,
+);
 
 if (AI_PROVIDER === "openai_compatible") {
   requireString("AI_API_KEY", AI_API_KEY);
@@ -457,32 +479,6 @@ export const env = Object.freeze({
     }
     return raw;
   })(),
-  PUBLIC_IMAGE_STORAGE_DRIVER: ((): "local" | "cloudinary" => {
-    const raw = (
-      optionalString(process.env.PUBLIC_IMAGE_STORAGE_DRIVER) ??
-      optionalString(process.env.STORAGE_DRIVER) ??
-      "local"
-    ).toLowerCase();
-    if (raw !== "local" && raw !== "cloudinary") {
-      throw new Error(
-        'Invalid PUBLIC_IMAGE_STORAGE_DRIVER. Expected "local" or "cloudinary".',
-      );
-    }
-    if (raw === "cloudinary") {
-      for (const key of [
-        "CLOUDINARY_CLOUD_NAME",
-        "CLOUDINARY_API_KEY",
-        "CLOUDINARY_API_SECRET",
-      ] as const) {
-        if (!optionalString(process.env[key])) {
-          throw new Error(
-            `Missing required environment variable ${key} when PUBLIC_IMAGE_STORAGE_DRIVER=cloudinary.`,
-          );
-        }
-      }
-    }
-    return raw;
-  })(),
   // Local private storage root (development/default). Legacy message keys like
   // "messages/<conversationId>/<messageId>/<file>" are resolved under this dir.
   LOCAL_UPLOAD_DIR:
@@ -491,9 +487,9 @@ export const env = Object.freeze({
   MESSAGE_MEDIA_STORAGE_PATH:
     optionalString(process.env.MESSAGE_MEDIA_STORAGE_PATH) ??
     "private-uploads/messages",
-  CLOUDINARY_CLOUD_NAME: optionalString(process.env.CLOUDINARY_CLOUD_NAME),
-  CLOUDINARY_API_KEY: optionalString(process.env.CLOUDINARY_API_KEY),
-  CLOUDINARY_API_SECRET: optionalString(process.env.CLOUDINARY_API_SECRET),
+  CLOUDINARY_CLOUD_NAME,
+  CLOUDINARY_API_KEY,
+  CLOUDINARY_API_SECRET,
   CLOUDINARY_FOLDER:
     optionalString(process.env.CLOUDINARY_FOLDER) ?? "agroconnect/messages",
   CLOUDINARY_PUBLIC_FOLDER:
@@ -501,7 +497,7 @@ export const env = Object.freeze({
   CLOUDINARY_UPLOAD_TIMEOUT_MS: parsePositiveInt(
     "CLOUDINARY_UPLOAD_TIMEOUT_MS",
     process.env.CLOUDINARY_UPLOAD_TIMEOUT_MS,
-    15_000,
+    30_000,
   ),
   CLOUDINARY_DELETE_TIMEOUT_MS: parsePositiveInt(
     "CLOUDINARY_DELETE_TIMEOUT_MS",
