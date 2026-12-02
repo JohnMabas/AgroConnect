@@ -43,6 +43,8 @@ export function clearAccessToken(): void {
 export interface AccessTokenClaims {
   sub?: string;
   roles?: string[];
+  /** JWT expiry, in seconds since the Unix epoch. */
+  exp?: number;
 }
 
 /** Read non-sensitive claims from the locally stored access token. */
@@ -88,37 +90,80 @@ export function resolvePostLoginPath(
   return roleHome(user);
 }
 
-/**
- * Load the current session from sessionStorage. A 401 triggers one refresh
- * attempt using the HttpOnly refresh cookie.
- */
-export async function loadSession(): Promise<SessionData | null> {
+let inFlightSession: Promise<SessionData | null> | null = null;
+let inFlightRefresh: Promise<SessionData | null> | null = null;
+let sessionEpoch = 0;
+
+async function fetchSession(epoch: number): Promise<SessionData | null> {
   const stored = getStoredAccessToken();
   if (!stored) return null;
 
   try {
     const res = await authApi.me(stored);
+    if (epoch !== sessionEpoch) return null;
     return { token: stored, user: res.data.user };
   } catch (err) {
     if ((err as ApiError).status !== 401) {
       throw err;
     }
+    if (epoch !== sessionEpoch) return null;
 
+    // Share the refresh with any proactive/expiry refresh in flight.
+    return refreshSession();
+  }
+}
+
+/**
+ * Load the current session from sessionStorage. A 401 triggers one refresh
+ * attempt using the HttpOnly refresh cookie.
+ *
+ * Concurrent callers share a single in-flight request so navigating between
+ * authenticated views cannot fan out into duplicate `/auth/me` calls.
+ */
+export function loadSession(): Promise<SessionData | null> {
+  if (inFlightSession) return inFlightSession;
+
+  const epoch = sessionEpoch;
+  const request = fetchSession(epoch).finally(() => {
+    if (inFlightSession === request) inFlightSession = null;
+  });
+  inFlightSession = request;
+  return request;
+}
+
+/**
+ * Renew the session using the HttpOnly refresh cookie. Used to keep the
+ * shared dashboard session valid without re-validating on every navigation.
+ * Concurrent callers share a single in-flight refresh.
+ */
+export function refreshSession(): Promise<SessionData | null> {
+  if (inFlightRefresh) return inFlightRefresh;
+
+  const epoch = sessionEpoch;
+  const request = (async () => {
     try {
       const refreshed = await authApi.refresh();
+      if (epoch !== sessionEpoch) return null;
       storeAccessToken(refreshed.data.access_token);
       return {
         token: refreshed.data.access_token,
         user: refreshed.data.user,
       };
     } catch {
-      clearAccessToken();
+      if (epoch === sessionEpoch) clearAccessToken();
       return null;
     }
-  }
+  })().finally(() => {
+    if (inFlightRefresh === request) inFlightRefresh = null;
+  });
+  inFlightRefresh = request;
+  return request;
 }
 
 export async function signOut(): Promise<void> {
+  sessionEpoch += 1;
+  inFlightSession = null;
+  inFlightRefresh = null;
   try {
     await authApi.logout();
   } catch {

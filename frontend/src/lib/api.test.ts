@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deliveriesApi, notificationsApi } from "@/lib/api";
+import {
+  buyerRequestsApi,
+  deliveriesApi,
+  listingsApi,
+  notificationsApi,
+} from "@/lib/api";
 
 const fetchMock = vi.fn();
 
@@ -198,5 +203,48 @@ describe("Phase 8 API client", () => {
     expect(decodeURIComponent(url)).toContain(
       "notification_type=delivery_assigned,delivery_accepted",
     );
+  });
+});
+
+describe("dashboard stats API client", () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("loads farmer listing stats from the aggregated endpoint", async () => {
+    mockOk({ stats: { active_listings: 3 } });
+
+    const result = await listingsApi.getMyStats("token-1");
+    const [url, init] = lastRequest();
+
+    expect(url).toMatch(/\/listings\/me\/stats$/);
+    expect(init.method).toBeUndefined();
+    expect(init.headers).toMatchObject({ Authorization: "Bearer token-1" });
+    expect(result.data.stats.active_listings).toBe(3);
+  });
+
+  it("loads buyer request stats from the aggregated endpoint", async () => {
+    mockOk({ stats: { active_requests: 2 } });
+
+    const result = await buyerRequestsApi.getMyStats("token-1");
+    const [url] = lastRequest();
+
+    expect(url).toMatch(/\/buyer-requests\/me\/stats$/);
+    expect(result.data.stats.active_requests).toBe(2);
+  });
+
+  it("loads transporter delivery stats from the aggregated endpoint", async () => {
+    mockOk({ stats: { awaiting_acceptance: 1 } });
+
+    const result = await deliveriesApi.getMyStats("token-1");
+    const [url] = lastRequest();
+
+    expect(url).toMatch(/\/transporters\/my-deliveries\/stats$/);
+    expect(result.data.stats.awaiting_acceptance).toBe(1);
   });
 });

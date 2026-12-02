@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import { signOut } from "@/lib/session";
+import { DashboardSessionProvider } from "@/components/dashboard/session-provider";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { MobileNav, HamburgerButton } from "@/components/dashboard/mobile-nav";
 import { MessagingProvider } from "@/components/messaging/messaging-provider";
@@ -474,6 +475,11 @@ export default function DashboardLayout({
     }
   }, []);
 
+  const sessionValue = useMemo(
+    () => ({ token, user, loading, error }),
+    [token, user, loading, error],
+  );
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-soft-bg">
@@ -523,6 +529,7 @@ export default function DashboardLayout({
   const displayName = user.display_name ?? user.email ?? user.phone_number ?? "User";
 
   return (
+    <DashboardSessionProvider value={sessionValue}>
     <MessagingProvider token={token} userId={user.id}>
       <NotificationProvider token={token} userId={user.id}>
       <CallManagerProvider token={token} userId={user.id}>
@@ -616,5 +623,6 @@ export default function DashboardLayout({
       </CallManagerProvider>
       </NotificationProvider>
     </MessagingProvider>
+    </DashboardSessionProvider>
   );
 }

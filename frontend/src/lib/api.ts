@@ -714,6 +714,13 @@ export interface PaginatedListingsData {
   total_pages: number;
 }
 
+export interface ListingStatsData {
+  active_listings: number;
+  available_quantity: number;
+  reserved_quantity: number;
+  sold_quantity: number;
+}
+
 export interface PaginatedAdjustmentsData {
   adjustments: InventoryAdjustmentData[];
   total: number;
@@ -787,6 +794,11 @@ export const listingsApi = {
   getMe: (token: string, page = 1, limit = 20) =>
     request<{ success: boolean; data: PaginatedListingsData }>(
       `/listings/me?page=${page}&limit=${limit}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+  getMyStats: (token: string) =>
+    request<{ success: boolean; data: { stats: ListingStatsData } }>(
+      "/listings/me/stats",
       { headers: { Authorization: `Bearer ${token}` } },
     ),
   getById: (id: string, token?: string): Promise<ListingResponse> =>
@@ -1220,6 +1232,12 @@ export interface PaginatedBuyerRequestsData {
   total_pages: number;
 }
 
+export interface BuyerRequestStatsData {
+  active_requests: number;
+  fulfilled_requests: number;
+  closed_requests: number;
+}
+
 export interface BuyerRequestsListParams {
   search?: string;
   category_slug?: string;
@@ -1360,6 +1378,12 @@ export const buyerRequestsApi = {
       { headers: { Authorization: `Bearer ${token}` } },
     );
   },
+
+  getMyStats: (token: string) =>
+    request<{ success: boolean; data: { stats: BuyerRequestStatsData } }>(
+      "/buyer-requests/me/stats",
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
 };
 
 function withQuery<T extends object>(
@@ -2193,6 +2217,14 @@ export interface DeliverySummaryData {
   by_status: Record<DeliveryStatus, number>;
 }
 
+export interface MyDeliveryStatsData {
+  awaiting_acceptance: number;
+  accepted: number;
+  active: number;
+  completed: number;
+  failed: number;
+}
+
 export type DeliveryProblemCategory =
   | "produce_not_received"
   | "damaged_produce"
@@ -2336,6 +2368,11 @@ export const deliveriesApi = {
       { headers: { Authorization: `Bearer ${token}` } },
     );
   },
+  getMyStats: (token: string) =>
+    request<{ success: boolean; data: { stats: MyDeliveryStatsData } }>(
+      "/transporters/my-deliveries/stats",
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
   get: (token: string, id: string) =>
     request<{ success: boolean; data: { delivery: DeliveryData } }>(
       `/deliveries/${encodeURIComponent(id)}`,
