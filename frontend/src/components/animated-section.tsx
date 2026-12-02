@@ -27,6 +27,43 @@ function useIsClient() {
   return useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
 }
 
+type InViewCallback = () => void;
+
+const callbacks = new WeakMap<Element, InViewCallback>();
+const observers = new Map<number, IntersectionObserver>();
+
+function observeOnce(
+  element: Element,
+  threshold: number,
+  callback: InViewCallback,
+): () => void {
+  let observer = observers.get(threshold);
+  if (!observer) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const onVisible = callbacks.get(entry.target);
+          if (!onVisible) continue;
+          callbacks.delete(entry.target);
+          observer?.unobserve(entry.target);
+          onVisible();
+        }
+      },
+      { threshold, rootMargin: "0px 0px -30px 0px" },
+    );
+    observers.set(threshold, observer);
+  }
+
+  callbacks.set(element, callback);
+  observer.observe(element);
+
+  return () => {
+    callbacks.delete(element);
+    observer?.unobserve(element);
+  };
+}
+
 interface AnimatedSectionProps {
   children: ReactNode;
   className?: string;
@@ -59,17 +96,7 @@ export function AnimatedSection({
       return () => clearTimeout(t);
     }
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setInView(true);
-          observer.disconnect();
-        }
-      },
-      { threshold, rootMargin: "0px 0px -30px 0px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    return observeOnce(el, threshold, () => setInView(true));
   }, [isClient, threshold, prefersReduced]);
 
   // Before client hydration, or when reduced motion: render without animation classes

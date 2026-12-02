@@ -110,7 +110,6 @@ export function HeroSlideshow({ slides, interval = 5500 }: HeroSlideshowProps) {
                 !reducedMotion && isCurrent ? "animate-ken-burns" : "",
               ].join(" ")}
               priority={i === 0}
-              loading={i === 0 ? "eager" : "lazy"}
             />
           </div>
         );
