@@ -33,11 +33,12 @@ import {
   normalizeEmail,
   normalizePhoneNumber,
 } from "../../utils/contact.js";
-import type {
-  RegisterInput,
-  LoginInput,
-  ForgotPasswordInput,
-  ResetPasswordInput,
+import {
+  SELF_REGISTRABLE_ROLES,
+  type RegisterInput,
+  type LoginInput,
+  type ForgotPasswordInput,
+  type ResetPasswordInput,
 } from "./auth.validation.js";
 import type { SafeUser, RegisterResult, LoginResult } from "./auth.types.js";
 import { dispatchNotification } from "../notifications/notifications.service.js";
@@ -130,6 +131,15 @@ export async function registerUser(
   }
 
   const requestedRole = input.role ?? "farmer";
+  if (
+    !(SELF_REGISTRABLE_ROLES as readonly string[]).includes(requestedRole)
+  ) {
+    throw Object.assign(
+      new Error("That role cannot be self-assigned during registration."),
+      { code: "VALIDATION_ERROR" },
+    );
+  }
+
   const assignedRole = await Role.findOne({ where: { name: requestedRole } });
   if (!assignedRole) {
     throw Object.assign(

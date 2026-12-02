@@ -26,12 +26,14 @@ const displayNameField = z
   .max(150, "Display name must be at most 150 characters.")
   .optional();
 
-const selfRegistrationRole = z.enum([
+export const SELF_REGISTRABLE_ROLES = [
   "farmer",
   "buyer",
   "cooperative",
   "transporter",
-]);
+] as const;
+
+const selfRegistrationRole = z.enum(SELF_REGISTRABLE_ROLES);
 
 export const RegisterSchema = z
   .object({
