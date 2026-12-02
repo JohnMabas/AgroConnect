@@ -6,11 +6,10 @@ import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   profileApi,
   buyerRequestsApi,
-  notificationsApi,
   type UserProfileData,
-  type NotificationData,
 } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
+import { useNotifications } from "@/components/notifications/notification-provider";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ProfileCompletion } from "@/components/dashboard/profile-completion";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -24,6 +23,7 @@ interface BuyerStats {
 
 export default function BuyerDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("buyer");
+  const { recentNotifications } = useNotifications();
 
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [stats, setStats] = useState<BuyerStats>({
@@ -31,7 +31,6 @@ export default function BuyerDashboardPage() {
     fulfilledRequests: null,
     cancelledRequests: null,
   });
-  const [notifications, setNotifications] = useState<NotificationData[] | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
@@ -39,35 +38,25 @@ export default function BuyerDashboardPage() {
 
     async function load() {
       try {
-        const [profileRes, requestsRes, notifRes] = await Promise.allSettled([
+        const [profileRes, statsRes] = await Promise.allSettled([
           profileApi.getMe(token!),
-          buyerRequestsApi.getMyRequests(token!, { limit: 100 }),
-          notificationsApi.getNotifications(token!, { limit: 5 }),
+          buyerRequestsApi.getMyStats(token!),
         ]);
 
         if (profileRes.status === "fulfilled") {
           setProfile(profileRes.value.data.profile);
         }
 
-        if (requestsRes.status === "fulfilled") {
-          const requests = requestsRes.value.data.requests;
+        if (statsRes.status === "fulfilled") {
+          const { active_requests, fulfilled_requests, closed_requests } =
+            statsRes.value.data.stats;
           setStats({
-            activeRequests: requests.filter(
-              (r) => r.status === "open" || r.status === "paused",
-            ).length,
-            fulfilledRequests: requests.filter((r) => r.status === "fulfilled").length,
-            cancelledRequests: requests.filter(
-              (r) => r.status === "cancelled" || r.status === "expired",
-            ).length,
+            activeRequests: active_requests,
+            fulfilledRequests: fulfilled_requests,
+            cancelledRequests: closed_requests,
           });
         } else {
           setStats({ activeRequests: 0, fulfilledRequests: 0, cancelledRequests: 0 });
-        }
-
-        if (notifRes.status === "fulfilled") {
-          setNotifications(notifRes.value.data.notifications);
-        } else {
-          setNotifications([]);
         }
       } finally {
         setDataLoading(false);
@@ -220,7 +209,7 @@ export default function BuyerDashboardPage() {
           Recent notifications
         </h2>
         <div className="rounded-2xl border border-deep-navy/10 bg-white shadow-sm">
-          {notifications === null ? (
+          {recentNotifications === null ? (
             <div className="p-6">
               <div className="animate-pulse space-y-3">
                 {[1, 2, 3].map((i) => (
@@ -228,14 +217,14 @@ export default function BuyerDashboardPage() {
                 ))}
               </div>
             </div>
-          ) : notifications.length === 0 ? (
+          ) : recentNotifications.length === 0 ? (
             <EmptyState
               title="No notifications yet"
               description="Activity on your requests and offers will appear here."
             />
           ) : (
             <ul className="divide-y divide-deep-navy/5">
-              {notifications.map((n) => {
+              {recentNotifications.map((n) => {
                 const href = mapNotificationActionUrl(n.action_url);
                 const body = (
                   <>

@@ -6,11 +6,10 @@ import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   transporterApi,
   deliveriesApi,
-  notificationsApi,
   type DeliveryData,
-  type NotificationData,
 } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
+import { useNotifications } from "@/components/notifications/notification-provider";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ProfileCompletion } from "@/components/dashboard/profile-completion";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -48,15 +47,6 @@ const EMPTY_DELIVERY_STATS: DeliveryStats = {
   failed: 0,
 };
 
-const COUNT_STATUSES = [
-  "assigned",
-  "accepted",
-  "picked_up",
-  "in_transit",
-  "completed",
-  "failed",
-] as const;
-
 const APPROVAL_INFO: Record<ApprovalStatus, { badge: string; message: string }> = {
   pending: {
     badge: "bg-amber-100 text-amber-700",
@@ -80,12 +70,12 @@ const APPROVAL_INFO: Record<ApprovalStatus, { badge: string; message: string }> 
 
 export default function TransporterDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("transporter");
+  const { recentNotifications } = useNotifications();
 
   const [profile, setProfile] = useState<TransporterProfile | null>(null);
   const [deliveryStats, setDeliveryStats] = useState<DeliveryStats>(
     EMPTY_DELIVERY_STATS,
   );
-  const [notifications, setNotifications] = useState<NotificationData[] | null>(null);
   const [recentDeliveries, setRecentDeliveries] = useState<DeliveryData[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
 
@@ -94,20 +84,12 @@ export default function TransporterDashboardPage() {
 
     async function load() {
       try {
-        const countTotalsPromise = Promise.all(
-          COUNT_STATUSES.map((status) =>
-            deliveriesApi
-              .getMyDeliveries(token!, { status, limit: 1 })
-              .catch(() => null),
-          ),
-        );
-        const [profileRes, recentRes, notifRes, countTotals] = await Promise.all([
+        const [profileRes, recentRes, statsRes] = await Promise.all([
           transporterApi
             .getMe(token!)
             .catch(() => null) as Promise<{ data: { profile: TransporterProfile } } | null>,
           deliveriesApi.getMyDeliveries(token!, { limit: 5 }).catch(() => null),
-          notificationsApi.getNotifications(token!, { limit: 5 }).catch(() => null),
-          countTotalsPromise,
+          deliveriesApi.getMyStats(token!).catch(() => null),
         ]);
 
         if (profileRes) {
@@ -116,16 +98,22 @@ export default function TransporterDashboardPage() {
         if (recentRes) {
           setRecentDeliveries(recentRes.data.deliveries.slice(0, 5));
         }
-        setNotifications(notifRes ? notifRes.data.notifications : []);
-
-        const totalAt = (index: number) => countTotals[index]?.data.total ?? 0;
-        setDeliveryStats({
-          awaitingAcceptance: totalAt(0),
-          accepted: totalAt(1),
-          active: totalAt(2) + totalAt(3),
-          completed: totalAt(4),
-          failed: totalAt(5),
-        });
+        if (statsRes) {
+          const {
+            awaiting_acceptance,
+            accepted,
+            active,
+            completed,
+            failed,
+          } = statsRes.data.stats;
+          setDeliveryStats({
+            awaitingAcceptance: awaiting_acceptance,
+            accepted,
+            active,
+            completed,
+            failed,
+          });
+        }
       } finally {
         setDataLoading(false);
       }
@@ -371,7 +359,7 @@ export default function TransporterDashboardPage() {
           Recent notifications
         </h2>
         <div className="rounded-2xl border border-deep-navy/10 bg-white shadow-sm">
-          {notifications === null ? (
+          {recentNotifications === null ? (
             <div className="p-6">
               <div className="animate-pulse space-y-3">
                 {[1, 2, 3].map((i) => (
@@ -379,14 +367,14 @@ export default function TransporterDashboardPage() {
                 ))}
               </div>
             </div>
-          ) : notifications.length === 0 ? (
+          ) : recentNotifications.length === 0 ? (
             <EmptyState
               title="No notifications yet"
               description="Delivery assignments and updates will appear here."
             />
           ) : (
             <ul className="divide-y divide-deep-navy/5">
-              {notifications.map((n) => {
+              {recentNotifications.map((n) => {
                 const href = mapNotificationActionUrl(n.action_url);
                 const body = (
                   <>

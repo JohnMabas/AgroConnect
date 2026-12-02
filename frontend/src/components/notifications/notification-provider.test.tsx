@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => {
     on,
     off,
     socket: { on, off },
-    getUnreadCount: vi.fn(),
+    getNotifications: vi.fn(),
     markRead: vi.fn(),
     markAllRead: vi.fn(),
   };
@@ -26,7 +26,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     notificationsApi: {
       ...actual.notificationsApi,
-      getUnreadCount: mocks.getUnreadCount,
+      getNotifications: mocks.getNotifications,
       markRead: mocks.markRead,
       markAllRead: mocks.markAllRead,
     },
@@ -72,19 +72,50 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 
+function listResponse(
+  notifications: NotificationData[] = [],
+  unreadCount = 0,
+) {
+  return {
+    data: {
+      notifications,
+      unread_count: unreadCount,
+      total: notifications.length,
+      page: 1,
+      limit: 5,
+      total_pages: notifications.length > 0 ? 1 : 0,
+    },
+  };
+}
+
 describe("NotificationProvider", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.getUnreadCount.mockResolvedValue({ data: { unread_count: 0 } });
+    mocks.getNotifications.mockResolvedValue(listResponse());
     mocks.markRead.mockResolvedValue({ data: {} });
     mocks.markAllRead.mockResolvedValue({ data: {} });
   });
 
+  it("loads unread count and recent notifications in a single request", async () => {
+    const notification = makeNotification();
+    mocks.getNotifications.mockResolvedValue(listResponse([notification], 1));
+
+    const { result } = renderHook(() => useNotifications(), { wrapper });
+
+    await waitFor(() => expect(result.current.recentNotifications).toHaveLength(1));
+    expect(mocks.getNotifications).toHaveBeenCalledTimes(1);
+    expect(mocks.getNotifications).toHaveBeenCalledWith("token-1", { limit: 5 });
+    expect(result.current.unreadCount).toBe(1);
+    expect(result.current.recentNotifications?.[0]?.id).toBe("notification-1");
+  });
+
   it("deduplicates repeated notification:new socket events", async () => {
     const { result } = renderHook(() => useNotifications(), { wrapper });
-    await waitFor(() => expect(mocks.getUnreadCount).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.getNotifications).toHaveBeenCalled());
 
-    mocks.getUnreadCount.mockResolvedValue({ data: { unread_count: 1 } });
+    mocks.getNotifications.mockResolvedValue(
+      listResponse([makeNotification()], 1),
+    );
     const notification = makeNotification();
 
     await act(async () => {
@@ -101,7 +132,7 @@ describe("NotificationProvider", () => {
 
   it("refreshes state after marking notifications read", async () => {
     const { result } = renderHook(() => useNotifications(), { wrapper });
-    await waitFor(() => expect(mocks.getUnreadCount).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.getNotifications).toHaveBeenCalled());
 
     await act(async () => {
       await result.current.markRead("notification-1");

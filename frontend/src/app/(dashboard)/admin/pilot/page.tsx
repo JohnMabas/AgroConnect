@@ -128,6 +128,10 @@ export default function AdminPilotPage() {
   const [feedback, setFeedback] = useState<PilotFeedbackData[]>([]);
   const [metrics, setMetrics] = useState<PilotMetrics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sectionLoading, setSectionLoading] = useState(false);
+  const [feedbackLoaded, setFeedbackLoaded] = useState(false);
+  const [participantsConfigId, setParticipantsConfigId] = useState<string | null>(null);
+  const [metricsConfigId, setMetricsConfigId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -182,75 +186,148 @@ export default function AdminPilotPage() {
     });
   }, [readiness, criticalOnly, categoryFilter]);
 
+  const tabDataPending =
+    (tab === "feedback" && !feedbackLoaded) ||
+    (tab === "participants" &&
+      activeConfiguration !== null &&
+      participantsConfigId !== activeConfiguration.id) ||
+    (tab === "metrics" &&
+      activeConfiguration !== null &&
+      metricsConfigId !== activeConfiguration.id);
+  const sectionPending = sectionLoading || tabDataPending;
+
   async function loadAll(accessToken: string) {
     setError("");
     try {
-      const [readinessRes, configsRes, feedbackRes] = await Promise.all([
+      const [readinessRes, configsRes] = await Promise.all([
         pilotApi.getReadiness(accessToken),
         pilotApi.listConfigurations(accessToken),
-        pilotApi.listFeedback(accessToken),
       ]);
       setReadiness(readinessRes.data);
       setConfigurations(configsRes.data.items);
-      setFeedback(feedbackRes.data.items);
-
       const active =
         configsRes.data.items.find((configuration) => configuration.is_active) ??
         configsRes.data.items[0];
-      if (active) {
-        const [participantsRes, metricsRes] = await Promise.all([
-          pilotApi.listParticipants(accessToken, active.id),
-          pilotApi.getMetrics(accessToken, active.id),
-        ]);
-        setParticipants(participantsRes.data.items);
-        setMetrics(metricsRes.data);
-      } else {
+      if (!active) {
         setParticipants([]);
         setMetrics(null);
       }
+      setParticipantsConfigId(null);
+      setMetricsConfigId(null);
     } catch (err) {
       setError((err as ApiError).message ?? "Failed to load pilot data.");
-    } finally {
-      setLoading(false);
     }
   }
 
   useEffect(() => {
     if (!token) return;
+    let cancelled = false;
+
     async function load() {
+      setLoading(true);
       try {
-        const [readinessRes, configsRes, feedbackRes] = await Promise.all([
+        const [readinessRes, configsRes] = await Promise.all([
           pilotApi.getReadiness(token!),
           pilotApi.listConfigurations(token!),
-          pilotApi.listFeedback(token!),
         ]);
+        if (cancelled) return;
         setReadiness(readinessRes.data);
         setConfigurations(configsRes.data.items);
-        setFeedback(feedbackRes.data.items);
-
-        const active =
-          configsRes.data.items.find(
-            (configuration) => configuration.is_active,
-          ) ?? configsRes.data.items[0];
-        if (active) {
-          const [participantsRes, metricsRes] = await Promise.all([
-            pilotApi.listParticipants(token!, active.id),
-            pilotApi.getMetrics(token!, active.id),
-          ]);
-          setParticipants(participantsRes.data.items);
-          setMetrics(metricsRes.data);
-        } else {
-          setParticipants([]);
-          setMetrics(null);
-        }
       } catch (err) {
-        setError((err as ApiError).message ?? "Failed to load pilot data.");
+        if (!cancelled) {
+          setError((err as ApiError).message ?? "Failed to load pilot data.");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
+
     void load();
+    return () => {
+      cancelled = true;
+    };
   }, [token]);
+
+  useEffect(() => {
+    if (!token || loading) return;
+    let cancelled = false;
+
+    async function loadSection() {
+      if (tab === "feedback" && !feedbackLoaded) {
+        setSectionLoading(true);
+        try {
+          const res = await pilotApi.listFeedback(token!);
+          if (cancelled) return;
+          setFeedback(res.data.items);
+        } catch (err) {
+          if (!cancelled) {
+            setError((err as ApiError).message ?? "Failed to load pilot feedback.");
+          }
+        } finally {
+          if (!cancelled) {
+            setFeedbackLoaded(true);
+            setSectionLoading(false);
+          }
+        }
+      } else if (
+        tab === "participants" &&
+        activeConfiguration &&
+        participantsConfigId !== activeConfiguration.id
+      ) {
+        setSectionLoading(true);
+        try {
+          const res = await pilotApi.listParticipants(
+            token!,
+            activeConfiguration.id,
+          );
+          if (cancelled) return;
+          setParticipants(res.data.items);
+        } catch (err) {
+          if (!cancelled) {
+            setError((err as ApiError).message ?? "Failed to load participants.");
+          }
+        } finally {
+          if (!cancelled) {
+            setParticipantsConfigId(activeConfiguration.id);
+            setSectionLoading(false);
+          }
+        }
+      } else if (
+        tab === "metrics" &&
+        activeConfiguration &&
+        metricsConfigId !== activeConfiguration.id
+      ) {
+        setSectionLoading(true);
+        try {
+          const res = await pilotApi.getMetrics(token!, activeConfiguration.id);
+          if (cancelled) return;
+          setMetrics(res.data);
+        } catch (err) {
+          if (!cancelled) {
+            setError((err as ApiError).message ?? "Failed to load pilot metrics.");
+          }
+        } finally {
+          if (!cancelled) {
+            setMetricsConfigId(activeConfiguration.id);
+            setSectionLoading(false);
+          }
+        }
+      }
+    }
+
+    void loadSection();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    tab,
+    token,
+    loading,
+    activeConfiguration,
+    feedbackLoaded,
+    participantsConfigId,
+    metricsConfigId,
+  ]);
 
   async function refreshActive(accessToken: string, configurationId: string) {
     const [participantsRes, metricsRes] = await Promise.all([
@@ -259,6 +336,8 @@ export default function AdminPilotPage() {
     ]);
     setParticipants(participantsRes.data.items);
     setMetrics(metricsRes.data);
+    setParticipantsConfigId(configurationId);
+    setMetricsConfigId(configurationId);
   }
 
   async function handleCreateConfiguration(event: FormEvent) {
@@ -530,7 +609,7 @@ export default function AdminPilotPage() {
         ))}
       </div>
 
-      {loading && (
+      {(loading || sectionPending) && (
         <div className="h-40 animate-pulse rounded-2xl bg-deep-navy/5" />
       )}
 
@@ -752,7 +831,7 @@ export default function AdminPilotPage() {
         </div>
       )}
 
-      {!loading && tab === "participants" && (
+      {!loading && !sectionPending && tab === "participants" && (
         <div className="space-y-5">
           {!activeConfiguration ? (
             <p className="rounded-xl bg-harvest-gold/10 px-4 py-3 text-sm text-harvest-gold">
@@ -952,7 +1031,7 @@ export default function AdminPilotPage() {
         </div>
       )}
 
-      {!loading && tab === "feedback" && (
+      {!loading && !sectionPending && tab === "feedback" && (
         <div className="space-y-3">
           {feedback.length === 0 && (
             <p className="rounded-xl bg-white px-4 py-6 text-center text-sm text-deep-navy/50">
@@ -1057,7 +1136,7 @@ export default function AdminPilotPage() {
         </div>
       )}
 
-      {!loading && tab === "metrics" && (
+      {!loading && !sectionPending && tab === "metrics" && (
         <div className="space-y-5">
           {!metrics ? (
             <p className="rounded-xl bg-white px-4 py-6 text-center text-sm text-deep-navy/50">

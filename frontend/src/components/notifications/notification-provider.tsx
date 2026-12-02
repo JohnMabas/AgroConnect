@@ -13,10 +13,14 @@ import { notificationsApi, type NotificationData } from "@/lib/api";
 import type { NotificationNewPayload } from "@/lib/messaging-socket";
 import { useMessaging } from "@/components/messaging/messaging-provider";
 
+const RECENT_NOTIFICATION_LIMIT = 5;
+
 interface NotificationContextValue {
   unreadCount: number;
   version: number;
   lastNotification: NotificationData | null;
+  /** Latest notifications, shared with dashboards to avoid duplicate fetches. */
+  recentNotifications: NotificationData[] | null;
   refresh: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
   markAllRead: () => Promise<void>;
@@ -40,15 +44,23 @@ export function NotificationProvider({
   const [version, setVersion] = useState(0);
   const [lastNotification, setLastNotification] =
     useState<NotificationData | null>(null);
+  const [recentNotifications, setRecentNotifications] = useState<
+    NotificationData[] | null
+  >(null);
   const seenNotifications = useRef<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
-      const res = await notificationsApi.getUnreadCount(token);
+      // A single request returns both the recent page and the total unread
+      // count, so dashboards no longer need a separate unread-count call.
+      const res = await notificationsApi.getNotifications(token, {
+        limit: RECENT_NOTIFICATION_LIMIT,
+      });
       setUnreadCount(res.data.unread_count);
+      setRecentNotifications(res.data.notifications);
     } catch {
-      return;
+      setRecentNotifications((current) => current ?? []);
     }
   }, [token]);
 
@@ -110,6 +122,7 @@ export function NotificationProvider({
       unreadCount,
       version,
       lastNotification,
+      recentNotifications,
       refresh,
       markRead,
       markAllRead,
@@ -118,6 +131,7 @@ export function NotificationProvider({
       unreadCount,
       version,
       lastNotification,
+      recentNotifications,
       refresh,
       markRead,
       markAllRead,

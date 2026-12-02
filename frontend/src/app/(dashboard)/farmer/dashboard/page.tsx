@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
-import { listingsApi, farmerApi, notificationsApi, type ListingData, type NotificationData } from "@/lib/api";
+import { listingsApi, farmerApi } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
+import { useNotifications } from "@/components/notifications/notification-provider";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ProfileCompletion } from "@/components/dashboard/profile-completion";
 import { EmptyState } from "@/components/dashboard/empty-state";
@@ -41,6 +42,7 @@ function ComingSoonCard({ title, description }: { title: string; description: st
 
 export default function FarmerDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("farmer");
+  const { recentNotifications } = useNotifications();
 
   const [farmerProfile, setFarmerProfile] = useState<FarmerProfileData | null | "not_found">(null);
   const [stats, setStats] = useState<DashboardStats>({
@@ -49,7 +51,6 @@ export default function FarmerDashboardPage() {
     reservedQty: null,
     soldQty: null,
   });
-  const [notifications, setNotifications] = useState<NotificationData[] | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
@@ -57,24 +58,19 @@ export default function FarmerDashboardPage() {
 
     async function load() {
       try {
-        const [listingsRes, profileRes, notifRes] = await Promise.allSettled([
-          listingsApi.getMe(token!, 1, 100),
+        const [statsRes, profileRes] = await Promise.allSettled([
+          listingsApi.getMyStats(token!),
           farmerApi.getMe(token!) as Promise<{ data: { profile: FarmerProfileData } }>,
-          notificationsApi.getNotifications(token!, { limit: 5 }),
         ]);
 
-        // Process listings
-        if (listingsRes.status === "fulfilled") {
-          const listings: ListingData[] = listingsRes.value.data.listings;
-          const active = listings.filter((l) => l.status === "published");
-          const avail = active.reduce((sum, l) => sum + Number(l.available_quantity), 0);
-          const reserved = active.reduce((sum, l) => sum + Number(l.reserved_quantity), 0);
-          const sold = listings.reduce((sum, l) => sum + Number(l.sold_quantity), 0);
+        if (statsRes.status === "fulfilled") {
+          const { active_listings, available_quantity, reserved_quantity, sold_quantity } =
+            statsRes.value.data.stats;
           setStats({
-            activeListings: active.length,
-            availableQty: Math.round(avail * 100) / 100,
-            reservedQty: Math.round(reserved * 100) / 100,
-            soldQty: Math.round(sold * 100) / 100,
+            activeListings: active_listings,
+            availableQty: available_quantity,
+            reservedQty: reserved_quantity,
+            soldQty: sold_quantity,
           });
         } else {
           setStats({ activeListings: 0, availableQty: 0, reservedQty: 0, soldQty: 0 });
@@ -85,13 +81,6 @@ export default function FarmerDashboardPage() {
           setFarmerProfile(profileRes.value.data.profile);
         } else {
           setFarmerProfile("not_found");
-        }
-
-        // Process notifications
-        if (notifRes.status === "fulfilled") {
-          setNotifications(notifRes.value.data.notifications);
-        } else {
-          setNotifications([]);
         }
       } finally {
         setDataLoading(false);
@@ -267,7 +256,7 @@ export default function FarmerDashboardPage() {
           Recent notifications
         </h2>
         <div className="rounded-2xl border border-deep-navy/10 bg-white shadow-sm">
-          {notifications === null ? (
+          {recentNotifications === null ? (
             <div className="p-6">
               <div className="animate-pulse space-y-3">
                 {[1, 2, 3].map((i) => (
@@ -275,14 +264,14 @@ export default function FarmerDashboardPage() {
                 ))}
               </div>
             </div>
-          ) : notifications.length === 0 ? (
+          ) : recentNotifications.length === 0 ? (
             <EmptyState
               title="No notifications yet"
               description="You'll be notified when buyers interact with your listings."
             />
           ) : (
             <ul className="divide-y divide-deep-navy/5">
-              {notifications.map((n) => {
+              {recentNotifications.map((n) => {
                 const href = mapNotificationActionUrl(n.action_url);
                 const body = (
                   <>
