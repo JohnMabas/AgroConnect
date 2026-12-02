@@ -1,1 +1,3 @@
-export { uploadSinglePublicImage as uploadSingleImage } from "../uploads/public-image.upload.middleware.js";
+import { uploadSinglePublicImage } from "../uploads/public-image.upload.middleware.js";
+
+export const uploadSingleImage = uploadSinglePublicImage("image");

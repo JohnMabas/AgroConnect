@@ -25,11 +25,18 @@ export function uploadSinglePublicImage(field = "image") {
       }
       callback(null, true);
     },
-  }).single(field);
+  }).fields([
+    { name: field, maxCount: 1 },
+    { name: "images", maxCount: 1 },
+  ]);
 
   return (req: Request, res: Response, next: NextFunction): void => {
     upload(req, res, (err: unknown) => {
       if (!err) {
+        const uploadedFiles = req.files as
+          | Record<string, Express.Multer.File[]>
+          | undefined;
+        req.file = uploadedFiles?.[field]?.[0] ?? uploadedFiles?.images?.[0];
         next();
         return;
       }
@@ -49,9 +56,9 @@ export function uploadSinglePublicImage(field = "image") {
         logUploadStage(listingId, "failed", {
           code: "INVALID_IMAGE",
           message,
-          status: 400,
+          status: 422,
         });
-        res.status(400).json({
+        res.status(422).json({
           success: false,
           error: { message },
         });
@@ -62,9 +69,9 @@ export function uploadSinglePublicImage(field = "image") {
         logUploadStage(listingId, "failed", {
           code: "INVALID_IMAGE",
           message: err.message,
-          status: 400,
+          status: 422,
         });
-        res.status(400).json({
+        res.status(422).json({
           success: false,
           error: { message: err.message },
         });
