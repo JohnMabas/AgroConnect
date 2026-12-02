@@ -1,10 +1,5 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "../src/config/env.js";
-import { LocalPublicImageStorage } from "../src/integrations/storage/local-public-image.storage.js";
-import type { PublicImageFolder } from "../src/integrations/storage/public-image.storage.interface.js";
 import {
   detectImageType,
   validatePublicImageUpload,
@@ -97,48 +92,6 @@ describe("public image validation", () => {
     expect(() => validatePublicImageUpload(undefined)).toThrow(
       /image file is required/i,
     );
-  });
-});
-
-describe("LocalPublicImageStorage", () => {
-  let root: string;
-
-  beforeEach(async () => {
-    root = await mkdtemp(path.join(tmpdir(), "agroconnect-images-"));
-  });
-
-  afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-  });
-
-  it("writes each domain to its own public folder and deletes by public id", async () => {
-    const storage = new LocalPublicImageStorage(root, "/uploads");
-    const folders: PublicImageFolder[] = [
-      "listings",
-      "produce",
-      "farms",
-      "profiles",
-    ];
-
-    for (const folder of folders) {
-      const stored = await storage.saveImage({
-        folder,
-        buffer: pngBuffer(),
-        mimeType: "image/png",
-        extension: "png",
-      });
-
-      expect(stored.publicId).toMatch(new RegExp(`^${folder}/`));
-      expect(stored.imageUrl).toBe(`/uploads/public/${stored.publicId}`);
-      expect((await stat(path.join(root, "public", stored.publicId))).isFile()).toBe(
-        true,
-      );
-
-      await storage.deleteImage(stored.publicId);
-      await expect(
-        stat(path.join(root, "public", stored.publicId)),
-      ).rejects.toThrow();
-    }
   });
 });
 
@@ -240,21 +193,31 @@ describe("CloudinaryPublicImageStorage", () => {
     }
   });
 
-  it("keeps the uploaded bytes available to the local adapter", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agroconnect-upload-"));
-    try {
-      const storage = new LocalPublicImageStorage(root, "/uploads");
-      const stored = await storage.saveImage({
+  it("maps Cloudinary failures to a clear UPLOAD_FAILED error", async () => {
+    cloudinaryMock.uploadStream.mockImplementation(
+      (
+        _options: unknown,
+        callback: (error: unknown, result?: unknown) => void,
+      ) => ({
+        end: () => callback(new Error("cloudinary network error")),
+        destroy: vi.fn(),
+      }),
+    );
+    const { CloudinaryPublicImageStorage } = await import(
+      "../src/integrations/storage/cloudinary-public-image.storage.js"
+    );
+    const storage = new CloudinaryPublicImageStorage();
+
+    await expect(
+      storage.saveImage({
         folder: "listings",
-        buffer: webpBuffer(),
-        mimeType: "image/webp",
-        extension: "webp",
-      });
-      expect(await readFile(path.join(root, "public", stored.publicId))).toEqual(
-        webpBuffer(),
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+        buffer: pngBuffer(),
+        mimeType: "image/png",
+        extension: "png",
+      }),
+    ).rejects.toMatchObject({
+      code: "UPLOAD_FAILED",
+      message: "Cloudinary upload failed. Please retry.",
+    });
   });
 });

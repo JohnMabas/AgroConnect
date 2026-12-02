@@ -624,6 +624,49 @@ describe("GET /api/buyer-requests/me", () => {
   });
 });
 
+describe("GET /api/buyer-requests/me/stats", () => {
+  it("requires authentication", async () => {
+    const res = await request(app).get("/api/buyer-requests/me/stats");
+    expect(res.status).toBe(401);
+  });
+
+  it("aggregates the buyer's request statuses", async () => {
+    const { token } = await registerAndLogin(nextPhone());
+
+    await createBuyerRequest(token);
+    const paused = await createBuyerRequest(token);
+    await request(app)
+      .patch(`/api/buyer-requests/${paused.id}/pause`)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    const activeRes = await request(app)
+      .get("/api/buyer-requests/me/stats")
+      .set("Authorization", `Bearer ${token}`);
+    expect(activeRes.status).toBe(200);
+    expect(activeRes.body.data.stats).toEqual({
+      active_requests: 2,
+      fulfilled_requests: 0,
+      closed_requests: 0,
+    });
+
+    await request(app)
+      .patch(`/api/buyer-requests/${paused.id}/cancel`)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    const closedRes = await request(app)
+      .get("/api/buyer-requests/me/stats")
+      .set("Authorization", `Bearer ${token}`);
+    expect(closedRes.status).toBe(200);
+    expect(closedRes.body.data.stats).toEqual({
+      active_requests: 1,
+      fulfilled_requests: 0,
+      closed_requests: 1,
+    });
+  });
+});
+
 // ─── Read one ─────────────────────────────────────────────────────────────────
 
 describe("GET /api/buyer-requests/:id", () => {

@@ -9,12 +9,26 @@
  * produce catalogue before any test runs.
  */
 
+import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { beforeAll, describe, it, expect } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
 import { runMigrationsUp } from "../src/database/migrator.js";
 import { runSeedersUp } from "../src/database/seeder.js";
 import { sequelize } from "../src/database/sequelize.js";
+
+const publicImageStorageMock = vi.hoisted(() => ({
+  saveImage: vi.fn(),
+  deleteImage: vi.fn(),
+}));
+
+vi.mock("../src/integrations/storage/index.js", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    publicImageStorage: publicImageStorageMock,
+  };
+});
 
 // ─── DB reset ──────────────────────────────────────────────────────────────────
 
@@ -22,6 +36,21 @@ beforeAll(async () => {
   await sequelize.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await runMigrationsUp();
   await runSeedersUp();
+}, 600_000);
+
+beforeEach(() => {
+  publicImageStorageMock.saveImage.mockReset();
+  publicImageStorageMock.deleteImage.mockReset();
+  publicImageStorageMock.saveImage.mockImplementation(
+    async ({ folder }: { folder: string }) => {
+      const publicId = `agroconnect/${folder}/${randomUUID()}`;
+      return {
+        imageUrl: `https://res.cloudinary.com/test-cloud/image/upload/${publicId}.png`,
+        publicId,
+      };
+    },
+  );
+  publicImageStorageMock.deleteImage.mockResolvedValue(undefined);
 });
 
 // ─── Phone counter ─────────────────────────────────────────────────────────────
@@ -344,6 +373,41 @@ describe("GET /api/listings/me", () => {
     expect(res.body.success).toBe(true);
     expect(Array.isArray(res.body.data.listings)).toBe(true);
     expect(res.body.data.listings.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("GET /api/listings/me/stats", () => {
+  it("requires authentication", async () => {
+    const res = await request(app).get("/api/listings/me/stats");
+    expect(res.status).toBe(401);
+  });
+
+  it("aggregates published and sold quantities without returning the listings", async () => {
+    const { token } = await registerFarmerAndLogin(nextPhone());
+    const produceTypeId = await getFirstProduceTypeId();
+
+    const firstId = await createDraftListing(token, produceTypeId, {
+      quantity: 100,
+    });
+    await publishListing(token, firstId);
+    const secondId = await createDraftListing(token, produceTypeId, {
+      quantity: 40,
+    });
+    await publishListing(token, secondId);
+    await createDraftListing(token, produceTypeId, { quantity: 7 });
+
+    const res = await request(app)
+      .get("/api/listings/me/stats")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.stats).toEqual({
+      active_listings: 2,
+      available_quantity: 140,
+      reserved_quantity: 0,
+      sold_quantity: 0,
+    });
   });
 });
 
@@ -1018,13 +1082,10 @@ describe("Listing image uploads", () => {
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     const imageUrl = res.body.data.image.image_url as string;
-    expect(imageUrl).toMatch(/^\/uploads\/listings\//);
+    expect(imageUrl).toMatch(/^https:\/\/res\.cloudinary\.com\//);
+    expect(res.body.data.image.public_id).toMatch(/^agroconnect\/listings\//);
     expect(res.body.data.image.storage_key).toBeUndefined();
-
-    const served = await request(app).get(imageUrl);
-    expect(served.status).toBe(200);
-    expect(served.headers["content-type"]).toMatch(/image\/png/);
-    expect(served.headers["x-content-type-options"]).toBe("nosniff");
+    expect(publicImageStorageMock.saveImage).toHaveBeenCalledTimes(1);
   });
 
   it("rejects executable/unsafe content even when the extension is .png", async () => {

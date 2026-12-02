@@ -16,6 +16,7 @@ import { runMigrationsUp } from "../src/database/migrator.js";
 import { runSeedersUp } from "../src/database/seeder.js";
 import { sequelize } from "../src/database/sequelize.js";
 import {
+  Delivery,
   DeliveryHistory,
   Order,
   Role,
@@ -712,6 +713,35 @@ describe("Phase 10 delivery assignment and lifecycle", () => {
       .send({ transporter_id: transporter.userId });
     expect(reassigned.status).toBe(200);
     expect(reassigned.body.data.delivery.status).toBe("assigned");
+  });
+
+  it("aggregates the transporter's delivery stats without per-status queries", async () => {
+    if (!deliveryId) {
+      const created = await request(app)
+        .post("/api/deliveries")
+        .set("Authorization", `Bearer ${farmer.token}`)
+        .send(deliveryPayload(paidOrder));
+      expect(created.status).toBe(201);
+      deliveryId = created.body.data.delivery.id as string;
+    }
+
+    await Delivery.update(
+      { transporter_id: transporter.userId, status: "assigned" },
+      { where: { id: deliveryId } },
+    );
+
+    const res = await request(app)
+      .get("/api/transporters/my-deliveries/stats")
+      .set("Authorization", `Bearer ${transporter.token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.stats).toEqual({
+      awaiting_acceptance: 1,
+      accepted: 0,
+      active: 0,
+      completed: 0,
+      failed: 0,
+    });
   });
 
   it("enforces the delivery status lifecycle and order consistency", async () => {
