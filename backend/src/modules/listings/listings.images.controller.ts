@@ -26,8 +26,9 @@ function handleServiceError(
   const statusByCode: Record<string, number> = {
     NOT_FOUND: 404,
     FORBIDDEN: 403,
-    INVALID_IMAGE: 400,
+    INVALID_IMAGE: 422,
     INVALID_OPERATION: 422,
+    UPLOAD_FAILED: 502,
     UPLOAD_TIMEOUT: 504,
   };
   const status = e.code ? statusByCode[e.code] ?? 500 : 500;
@@ -49,7 +50,9 @@ function handleServiceError(
       message:
         status === 504
           ? "Upload timed out. Please retry."
-          : e.message,
+          : status === 502
+            ? "Image storage failed. Please retry."
+            : e.message,
     },
   });
 }

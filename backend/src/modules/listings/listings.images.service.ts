@@ -1,8 +1,5 @@
 import { env } from "../../config/env.js";
-import {
-  imageStorage,
-  publicImageStorage,
-} from "../../integrations/storage/index.js";
+import { publicImageStorage } from "../../integrations/storage/index.js";
 import {
   ProduceListing,
   ProduceListingImage,
@@ -231,15 +228,6 @@ export async function deleteImage(
 
   if (stored.publicId) {
     await deletePublicImageBestEffort(stored.publicId, "listing");
-  } else if (stored.storageKey && !stored.storageKey.startsWith("dev:")) {
-    try {
-      await imageStorage.deleteImage(stored.storageKey);
-    } catch (error) {
-      console.error(
-        `[public-image] Failed to delete legacy listing image ${stored.storageKey}:`,
-        error,
-      );
-    }
   }
 }
 

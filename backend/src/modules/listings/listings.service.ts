@@ -1,4 +1,10 @@
-import { Op, type Includeable, type Order, type Transaction } from "sequelize";
+import {
+  Op,
+  QueryTypes,
+  type Includeable,
+  type Order,
+  type Transaction,
+} from "sequelize";
 import {
   FarmerProfile,
   InventoryAdjustment,
@@ -13,11 +19,13 @@ import type { CreateListingInput, UpdateListingInput } from "./listings.validati
 import type {
   ListingData,
   ListingImageData,
+  ListingStats,
   ListingStatus,
   PaginatedListings,
   PublicFarmerData,
 } from "./listings.types.js";
 import { normalizeDecimal, subtractDecimal } from "./decimal.js";
+import { deletePublicImageBestEffort } from "../uploads/public-image.cleanup.js";
 
 const QUANTITY_SCALE = 3;
 
@@ -281,6 +289,37 @@ export async function getMyListings(
     page,
     limit,
     total_pages: Math.ceil(count / limit),
+  };
+}
+
+/**
+ * Aggregate dashboard statistics for the authenticated farmer in a single
+ * query, so the dashboard never has to download a full listing page.
+ */
+export async function getMyListingStats(userId: string): Promise<ListingStats> {
+  await expirePastPublishedListings(userId);
+
+  const [row] = (await sequelize.query(
+    `SELECT
+       COUNT(CASE WHEN status = 'published' THEN 1 END)::int AS active_listings,
+       COALESCE(SUM(CASE WHEN status = 'published' THEN available_quantity ELSE 0 END), 0)::float AS available_quantity,
+       COALESCE(SUM(CASE WHEN status = 'published' THEN reserved_quantity ELSE 0 END), 0)::float AS reserved_quantity,
+       COALESCE(SUM(sold_quantity), 0)::float AS sold_quantity
+     FROM produce_listings
+     WHERE farmer_user_id = :userId`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<Record<string, string | number | null>>;
+
+  const round = (value: number) => Math.round(value * 100) / 100;
+
+  return {
+    active_listings: Number(row?.active_listings ?? 0),
+    available_quantity: round(Number(row?.available_quantity ?? 0)),
+    reserved_quantity: round(Number(row?.reserved_quantity ?? 0)),
+    sold_quantity: round(Number(row?.sold_quantity ?? 0)),
   };
 }
 
@@ -578,7 +617,10 @@ async function withOwnedListing(
   });
 }
 
-async function assertPublishable(listing: ProduceListing): Promise<void> {
+async function assertPublishable(
+  listing: ProduceListing,
+  transaction?: Transaction,
+): Promise<void> {
   if (!listing.title || listing.title.trim().length < 3) {
     throw Object.assign(
       new Error("A valid title is required before publishing."),
@@ -612,6 +654,7 @@ async function assertPublishable(listing: ProduceListing): Promise<void> {
   const produceType = (await ProduceType.findOne({
     where: { id: listing.produce_type_id },
     include: [{ model: ProduceCategory, as: "category" }],
+    ...(transaction ? { transaction } : {}),
   })) as ProduceTypeRow | null;
   if (
     !produceType ||
@@ -639,7 +682,7 @@ export async function publishListing(
         { code: "INVALID_OPERATION" },
       );
     }
-    await assertPublishable(listing);
+    await assertPublishable(listing, transaction);
     await listing.update({ status: "published" }, { transaction });
   });
 
@@ -680,7 +723,7 @@ export async function resumeListing(
         { code: "INVALID_OPERATION" },
       );
     }
-    await assertPublishable(listing);
+    await assertPublishable(listing, transaction);
     await listing.update({ status: "published" }, { transaction });
   });
 
@@ -711,6 +754,8 @@ export async function closeListing(
  * inventory adjustment history are retained so the audit trail is never lost.
  */
 export async function deleteListing(userId: string, id: string): Promise<void> {
+  const publicIds: string[] = [];
+
   await withOwnedListing(userId, id, async (listing, transaction) => {
     if (listing.status !== "draft") {
       throw Object.assign(
@@ -731,6 +776,19 @@ export async function deleteListing(userId: string, id: string): Promise<void> {
       );
     }
 
+    const images = await ProduceListingImage.findAll({
+      attributes: ["public_id"],
+      where: { listing_id: listing.id },
+      transaction,
+    });
+    for (const image of images) {
+      if (image.public_id) publicIds.push(image.public_id);
+    }
+
     await listing.destroy({ transaction });
   });
+
+  for (const publicId of publicIds) {
+    await deletePublicImageBestEffort(publicId, "listing delete");
+  }
 }
