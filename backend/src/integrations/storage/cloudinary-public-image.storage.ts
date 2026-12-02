@@ -66,58 +66,71 @@ export class CloudinaryPublicImageStorage implements PublicImageStorageAdapter {
     this.ensureConfigured();
     const uploadPublicId = `${input.folder}/${randomUUID()}`;
 
-    const result = await new Promise<CloudinaryUploadResult | undefined>((resolve, reject) => {
-      let settled = false;
-      const state: { timer?: ReturnType<typeof setTimeout> } = {};
-      const stream = cloudinary.uploader.upload_stream(
-        {
-          resource_type: "image",
-          type: "upload",
-          folder: env.CLOUDINARY_PUBLIC_FOLDER,
-          public_id: uploadPublicId,
-          overwrite: false,
-          use_filename: false,
-          unique_filename: false,
-          timeout: env.CLOUDINARY_UPLOAD_TIMEOUT_MS,
-        },
-        (error, uploadResult) => {
+    try {
+      const result = await new Promise<CloudinaryUploadResult | undefined>((resolve, reject) => {
+        let settled = false;
+        const state: { timer?: ReturnType<typeof setTimeout> } = {};
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            resource_type: "image",
+            type: "upload",
+            folder: env.CLOUDINARY_PUBLIC_FOLDER,
+            public_id: uploadPublicId,
+            overwrite: false,
+            use_filename: false,
+            unique_filename: false,
+            timeout: env.CLOUDINARY_UPLOAD_TIMEOUT_MS,
+          },
+          (error, uploadResult) => {
+            if (settled) return;
+            settled = true;
+            if (state.timer) clearTimeout(state.timer);
+            if (error) reject(error);
+            else resolve(uploadResult);
+          },
+        );
+
+        state.timer = setTimeout(() => {
           if (settled) return;
           settled = true;
+          stream.destroy();
+          reject(
+            Object.assign(
+              new Error("Cloudinary image upload timed out."),
+              { code: "UPLOAD_TIMEOUT" },
+            ),
+          );
+        }, env.CLOUDINARY_UPLOAD_TIMEOUT_MS);
+
+        try {
+          stream.end(input.buffer);
+        } catch (error) {
           if (state.timer) clearTimeout(state.timer);
-          if (error) reject(error);
-          else resolve(uploadResult);
-        },
-      );
+          settled = true;
+          reject(error);
+        }
+      });
 
-      state.timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        stream.destroy();
-        reject(
-          Object.assign(
-            new Error("Cloudinary image upload timed out."),
-            { code: "UPLOAD_TIMEOUT" },
-          ),
+      const secureUrl = typeof result?.secure_url === "string" ? result.secure_url : "";
+      const publicId = typeof result?.public_id === "string" ? result.public_id : "";
+
+      if (!secureUrl || !publicId) {
+        throw Object.assign(
+          new Error("Cloudinary upload did not return a public image URL."),
+          { code: "UPLOAD_FAILED" },
         );
-      }, env.CLOUDINARY_UPLOAD_TIMEOUT_MS);
-
-      try {
-        stream.end(input.buffer);
-      } catch (error) {
-        if (state.timer) clearTimeout(state.timer);
-        settled = true;
-        reject(error);
       }
-    });
 
-    const secureUrl = typeof result?.secure_url === "string" ? result.secure_url : "";
-    const publicId = typeof result?.public_id === "string" ? result.public_id : "";
-
-    if (!secureUrl || !publicId) {
-      throw new Error("Cloudinary upload did not return a public image URL.");
+      return { imageUrl: secureUrl, publicId };
+    } catch (error) {
+      const code = (error as Error & { code?: string }).code;
+      if (code === "UPLOAD_TIMEOUT" || code === "UPLOAD_FAILED") throw error;
+      console.error("[cloudinary] Upload failed:", error);
+      throw Object.assign(
+        new Error("Cloudinary upload failed. Please retry."),
+        { code: "UPLOAD_FAILED" },
+      );
     }
-
-    return { imageUrl: secureUrl, publicId };
   }
 
   async deleteImage(publicId: string): Promise<void> {

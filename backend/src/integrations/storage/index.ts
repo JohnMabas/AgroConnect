@@ -1,33 +1,17 @@
 import { env } from "../../config/env.js";
 import type { SavePrivateMessageMediaInput } from "./local-storage.driver.js";
-import { LocalImageStorageAdapter } from "./local-storage.adapter.js";
-import { LocalPublicImageStorage } from "./local-public-image.storage.js";
 import { LocalPrivateDocumentStorageAdapter } from "./local-private-document.adapter.js";
 import { LocalStorageService } from "./local-storage.driver.js";
 import { CloudinaryStorageService } from "./cloudinary-storage.driver.js";
 import { CloudinaryPublicImageStorage } from "./cloudinary-public-image.storage.js";
 import type {
-  ImageStorageAdapter,
   PrivateDocumentStorageAdapter,
   StorageService,
 } from "./storage.interface.js";
 import type { PublicImageStorageAdapter } from "./public-image.storage.interface.js";
 
-/**
- * Active image storage adapter.
- */
-export const imageStorage: ImageStorageAdapter = new LocalImageStorageAdapter(
-  env.UPLOAD_STORAGE_PATH,
-  env.UPLOAD_PUBLIC_PREFIX,
-);
-
 export const publicImageStorage: PublicImageStorageAdapter =
-  env.PUBLIC_IMAGE_STORAGE_DRIVER === "cloudinary"
-    ? new CloudinaryPublicImageStorage()
-    : new LocalPublicImageStorage(
-        env.UPLOAD_STORAGE_PATH,
-        env.UPLOAD_PUBLIC_PREFIX,
-      );
+  new CloudinaryPublicImageStorage();
 
 /**
  * Private verification-document storage. This must never be exposed through a
@@ -59,7 +43,6 @@ export const messageStorage: MessageMediaStorageService =
 export const privateMessageMediaStorage = messageStorage;
 
 export type {
-  ImageStorageAdapter,
   PrivateDocumentStorageAdapter,
   StoredPrivateDocument,
   StorageService,
