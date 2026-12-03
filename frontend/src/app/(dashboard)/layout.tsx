@@ -245,6 +245,15 @@ function getNavLinks(user: SafeUser) {
       { href: "/cooperatives/assignments", label: "Assignments", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M4 4h12v2H4V4zm0 5h12v2H4V9zm0 5h8v2H4v-2z"/></svg>) },
       { href: "/cooperatives/assisted-registrations", label: "Assisted Reg.", icon: (<svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M10 2a4 4 0 100 8 4 4 0 000-8zm-7 16a7 7 0 1114 0H3z"/></svg>) },
       {
+        href: "/messages/assistant",
+        label: "AI Assistant",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 13.5l-.675 2.344-.675-2.344a3.375 3.375 0 00-2.32-2.319l-2.344-.675 2.344-.675a3.375 3.375 0 002.319-2.32l.676-2.343.675 2.344a3.375 3.375 0 002.319 2.319l2.344.675-2.344.676a3.375 3.375 0 00-2.319 2.319z" />
+          </svg>
+        ),
+      },
+      {
         href: "/profile",
         label: "Profile",
         icon: (
@@ -330,6 +339,15 @@ function getNavLinks(user: SafeUser) {
         ),
       },
       {
+        href: "/messages/assistant",
+        label: "AI Assistant",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 13.5l-.675 2.344-.675-2.344a3.375 3.375 0 00-2.32-2.319l-2.344-.675 2.344-.675a3.375 3.375 0 002.319-2.32l.676-2.343.675 2.344a3.375 3.375 0 002.319 2.319l2.344.675-2.344.676a3.375 3.375 0 00-2.319 2.319z" />
+          </svg>
+        ),
+      },
+      {
         href: "/profile",
         label: "Profile",
         icon: (
@@ -361,6 +379,15 @@ function getNavLinks(user: SafeUser) {
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
             <path d="M8 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM15 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
             <path d="M3 4a1 1 0 00-1 1v10a1 1 0 001 1h1.05a2.5 2.5 0 014.9 0H10a1 1 0 001-1V5a1 1 0 00-1-1H3zM14 7a1 1 0 00-1 1v6.05A2.5 2.5 0 0115.95 16H17a1 1 0 001-1v-5a1 1 0 00-.293-.707l-2-2A1 1 0 0015 7h-1z" />
+          </svg>
+        ),
+      },
+      {
+        href: "/messages/assistant",
+        label: "AI Assistant",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 13.5l-.675 2.344-.675-2.344a3.375 3.375 0 00-2.32-2.319l-2.344-.675 2.344-.675a3.375 3.375 0 002.319-2.32l.676-2.343.675 2.344a3.375 3.375 0 002.319 2.319l2.344.675-2.344.676a3.375 3.375 0 00-2.319 2.319z" />
           </svg>
         ),
       },
@@ -427,6 +454,15 @@ function getNavLinks(user: SafeUser) {
         icon: (
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
             <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
+          </svg>
+        ),
+      },
+      {
+        href: "/messages/assistant",
+        label: "AI Assistant",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 13.5l-.675 2.344-.675-2.344a3.375 3.375 0 00-2.32-2.319l-2.344-.675 2.344-.675a3.375 3.375 0 002.319-2.32l.676-2.343.675 2.344a3.375 3.375 0 002.319 2.319l2.344.675-2.344.676a3.375 3.375 0 00-2.319 2.319z" />
           </svg>
         ),
       },

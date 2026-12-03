@@ -430,6 +430,26 @@ export default function CooperativeDashboardPage() {
           </section>
         </>
       )}
+
+      {/* AI Assistant */}
+      <section>
+        <div className="rounded-2xl border border-agro-green/15 bg-agro-green/5 p-5">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-agro-green/10">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-5 w-5 text-agro-green" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+              </svg>
+            </div>
+            <div className="flex-1">
+              <h3 className="font-heading text-sm font-bold text-deep-navy">AgroConnect AI Assistant</h3>
+              <p className="mt-0.5 text-xs text-deep-navy/60">Get help with cooperative management, members, agents, and platform guidance.</p>
+              <a href="/messages/assistant" className="mt-2 inline-block rounded-full bg-agro-green px-4 py-1.5 text-xs font-bold text-white transition-colors hover:bg-deep-navy">
+                Open AI Assistant
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { HeroSlideshow, type Slide } from "@/components/hero-slideshow";
 import { AnimatedSection } from "@/components/animated-section";
+import { HomepageAIChat } from "@/components/ai/homepage-ai-chat";
 
 export const metadata: Metadata = {
   title: "AgroConnect | Connecting Agriculture. Empowering Markets.",
@@ -424,6 +425,7 @@ export default function Home() {
 
       </main>
       <SiteFooter />
+      <HomepageAIChat />
     </div>
   );
 }
