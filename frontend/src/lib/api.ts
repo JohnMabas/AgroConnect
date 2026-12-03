@@ -3725,3 +3725,112 @@ export const farmerAgentConsentApi = {
   listConsentRecords: (token: string) => request("/farmers/me/consent-records", { headers: { Authorization: `Bearer ${token}` } }),
   listAudit: (token: string) => request("/farmers/me/audit", { headers: { Authorization: `Bearer ${token}` } }),
 };
+
+// ─── AI Assistant API ─────────────────────────────────────────────────────────
+
+export interface AIMessageData {
+  id: string;
+  conversation_id: string;
+  sender: "user" | "assistant" | "system";
+  content: string;
+  safety_flags: string[];
+  ai_generated?: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIConversationData {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string;
+  status: "active" | "archived";
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIConversationDetail extends AIConversationData {
+  messages: AIMessageData[];
+}
+
+export interface AIAnswerResult {
+  conversation: AIConversationData;
+  user_message: AIMessageData;
+  assistant_message: AIMessageData;
+  ai_generated: boolean;
+  safety_flags: string[];
+}
+
+export interface PublicAIResult {
+  reply: string;
+  ai_generated: boolean;
+  safety_flags: string[];
+}
+
+export const aiApi = {
+  chat(
+    token: string,
+    payload: { message: string; title?: string; category?: string; context?: Record<string, string> },
+  ): Promise<{ success: boolean; data: AIAnswerResult }> {
+    return request("/ai/chat", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  continueChat(
+    token: string,
+    conversationId: string,
+    payload: { message: string; context?: Record<string, string> },
+  ): Promise<{ success: boolean; data: AIAnswerResult }> {
+    return request(`/ai/chat/${encodeURIComponent(conversationId)}/message`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listConversations(
+    token: string,
+    params: { page?: number; limit?: number; status?: string } = {},
+  ): Promise<{ success: boolean; data: { conversations: AIConversationData[]; total: number; page: number; limit: number; total_pages: number } }> {
+    const q = new URLSearchParams();
+    if (params.page) q.set("page", String(params.page));
+    if (params.limit) q.set("limit", String(params.limit));
+    if (params.status) q.set("status", params.status);
+    const suffix = q.toString();
+    return request(`/ai/chat/conversations${suffix ? `?${suffix}` : ""}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getConversation(
+    token: string,
+    id: string,
+  ): Promise<{ success: boolean; data: AIConversationDetail }> {
+    return request(`/ai/chat/conversations/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  deleteConversation(
+    token: string,
+    id: string,
+  ): Promise<{ success: boolean; data: { deleted: boolean } }> {
+    return request(`/ai/chat/conversations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+};
+
+export const publicAiApi = {
+  chat(payload: { message: string }): Promise<{ success: boolean; data: PublicAIResult }> {
+    return request("/ai/public/chat", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+};
