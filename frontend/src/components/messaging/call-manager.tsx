@@ -817,6 +817,8 @@ export function CallManagerProvider({ token, userId, children }: Props) {
   );
 }
 
+// ─── StreamVideo ─────────────────────────────────────────────────────────────
+
 function StreamVideo({
   stream,
   muted,
@@ -840,6 +842,609 @@ function StreamVideo({
   }, [stream, muted, speakerSelectionSupported]);
   return <video ref={ref} autoPlay playsInline muted={muted} className={className} />;
 }
+
+// ─── Inline SVG icon helpers ──────────────────────────────────────────────────
+
+function IconMic({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <rect x={9} y={2} width={6} height={12} rx={3} />
+      <path d="M5 10a7 7 0 0014 0" />
+      <line x1={12} y1={19} x2={12} y2={22} />
+      <line x1={9} y1={22} x2={15} y2={22} />
+    </svg>
+  );
+}
+
+function IconMicOff({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <rect x={9} y={2} width={6} height={12} rx={3} />
+      <path d="M5 10a7 7 0 0014 0" />
+      <line x1={12} y1={19} x2={12} y2={22} />
+      <line x1={9} y1={22} x2={15} y2={22} />
+      <line x1={3} y1={3} x2={21} y2={21} />
+    </svg>
+  );
+}
+
+function IconCamera({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M15 10l4.553-2.07A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14" />
+      <rect x={3} y={6} width={12} height={12} rx={2} />
+    </svg>
+  );
+}
+
+function IconCameraOff({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M15 10l4.553-2.07A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14" />
+      <rect x={3} y={6} width={12} height={12} rx={2} />
+      <line x1={3} y1={3} x2={21} y2={21} />
+    </svg>
+  );
+}
+
+function IconPhone({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.11-.21 11.36 11.36 0 003.56.71 1 1 0 011 1V21a1 1 0 01-1 1A17 17 0 013 5a1 1 0 011-1h3.5a1 1 0 011 1 11.36 11.36 0 00.71 3.56 1 1 0 01-.21 1.11z" />
+    </svg>
+  );
+}
+
+function IconPhoneOff({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M10.68 13.31a16 16 0 003.41 2.6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07" />
+      <path d="M13.69 10.31a16 16 0 00-2.6-3.41L9.82 8.17A2 2 0 019.37 6.06a12.84 12.84 0 00-.7-2.81A2 2 0 007.08 2H4.08A2 2 0 002.1 4.18 19.79 19.79 0 005.17 12.81" />
+      <line x1={3} y1={3} x2={21} y2={21} />
+    </svg>
+  );
+}
+
+function IconVideoPhone({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M15 10l4.553-2.07A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14" />
+      <rect x={3} y={6} width={12} height={12} rx={2} />
+    </svg>
+  );
+}
+
+function IconSpeaker({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.54 8.46a5 5 0 010 7.07" />
+      <path d="M19.07 4.93a10 10 0 010 14.14" />
+    </svg>
+  );
+}
+
+function IconRotate({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M23 4v6h-6" />
+      <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" />
+    </svg>
+  );
+}
+
+function IconExpand({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+      <line x1={21} y1={3} x2={14} y2={10} />
+      <line x1={3} y1={21} x2={10} y2={14} />
+    </svg>
+  );
+}
+
+function IconCompress({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polyline points="4 14 10 14 10 20" />
+      <polyline points="20 10 14 10 14 4" />
+      <line x1={10} y1={14} x2={3} y2={21} />
+      <line x1={21} y1={3} x2={14} y2={10} />
+    </svg>
+  );
+}
+
+function IconAlertCircle({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx={12} cy={12} r={10} />
+      <line x1={12} y1={8} x2={12} y2={12} />
+      <line x1={12} y1={16} x2={12.01} y2={16} />
+    </svg>
+  );
+}
+
+// ─── CircleButton ─────────────────────────────────────────────────────────────
+
+function CircleButton({
+  onClick,
+  label,
+  ariaLabel,
+  size = "md",
+  variant = "default",
+  children,
+}: {
+  onClick: () => void;
+  label?: string;
+  ariaLabel?: string;
+  size?: "md" | "lg";
+  variant?: "default" | "red" | "green" | "amber";
+  children: React.ReactNode;
+}) {
+  const sizeClasses = size === "lg" ? "h-16 w-16" : "h-14 w-14";
+  const colorClasses =
+    variant === "red"
+      ? "bg-red-600 hover:bg-red-700"
+      : variant === "green"
+        ? "bg-green-500 hover:bg-green-600"
+        : variant === "amber"
+          ? "bg-amber-500/80 hover:bg-amber-500"
+          : "bg-white/20 hover:bg-white/30";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel ?? label}
+      className="flex flex-col items-center gap-1"
+    >
+      <div className={`${sizeClasses} flex items-center justify-center rounded-full ${colorClasses} transition-colors`}>
+        {children}
+      </div>
+      {label && <span className="text-xs text-white/80">{label}</span>}
+    </button>
+  );
+}
+
+// ─── PeerAvatar ───────────────────────────────────────────────────────────────
+
+function PeerAvatar({
+  name,
+  size = 120,
+  pulse = false,
+  ripple = false,
+}: {
+  name: string;
+  size?: number;
+  pulse?: boolean;
+  ripple?: boolean;
+}) {
+  const initials = name
+    .split(" ")
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+
+  return (
+    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+      {ripple && (
+        <>
+          <span
+            className="call-ripple absolute rounded-full bg-white/20"
+            style={{ width: size, height: size }}
+          />
+          <span
+            className="call-ripple-delay absolute rounded-full bg-white/15"
+            style={{ width: size, height: size }}
+          />
+        </>
+      )}
+      <div
+        className={`relative z-10 flex items-center justify-center rounded-full bg-white font-heading font-bold text-agro-green ${pulse ? "animate-pulse" : ""}`}
+        style={{ width: size, height: size, fontSize: size * 0.28 }}
+      >
+        {initials || "?"}
+      </div>
+    </div>
+  );
+}
+
+// ─── AudioWaveform ────────────────────────────────────────────────────────────
+
+function AudioWaveform({ active }: { active: boolean }) {
+  const delays = ["0s", "0.1s", "0.2s", "0.1s", "0s"];
+  return (
+    <div className="flex items-end gap-1" aria-hidden="true" style={{ height: 28 }}>
+      {delays.map((delay, i) => (
+        <span
+          key={i}
+          className={`call-wave-bar${active ? "" : " call-wave-bar--paused"}`}
+          style={{ animationDelay: delay }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ─── IncomingCallView ─────────────────────────────────────────────────────────
+
+function IncomingCallView({
+  state,
+  onAccept,
+  onReject,
+}: {
+  state: CallUiState;
+  onAccept: () => void;
+  onReject: () => void;
+}) {
+  const isVideo = state.call?.call_type === "video";
+  return (
+    <div className="flex flex-col items-center justify-between px-6 py-10" style={{ minHeight: "100%" }}>
+      <div className="flex flex-col items-center gap-5 text-center">
+        <PeerAvatar name={state.peerName || "?"} size={120} pulse />
+        <div>
+          <p className="font-heading text-2xl font-bold text-white">{state.peerName || "Unknown caller"}</p>
+          <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-white/70">
+            {isVideo ? (
+              <IconVideoPhone className="h-4 w-4" />
+            ) : (
+              <IconPhone className="h-4 w-4" />
+            )}
+            {isVideo ? "Incoming video call" : "Incoming audio call"}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-end justify-center gap-16 pb-4">
+        <CircleButton
+          onClick={onReject}
+          label="Decline"
+          ariaLabel="Decline call"
+          size="lg"
+          variant="red"
+        >
+          <IconPhoneOff className="h-6 w-6 text-white" />
+        </CircleButton>
+        <CircleButton
+          onClick={onAccept}
+          label="Accept"
+          ariaLabel="Accept call"
+          size="lg"
+          variant="green"
+        >
+          <IconPhone className="h-6 w-6 text-white" />
+        </CircleButton>
+      </div>
+    </div>
+  );
+}
+
+// ─── OutgoingCallView ─────────────────────────────────────────────────────────
+
+function OutgoingCallView({
+  state,
+  onEnd,
+}: {
+  state: CallUiState;
+  onEnd: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-between px-6 py-10" style={{ minHeight: "100%" }}>
+      <div className="flex flex-col items-center gap-5 text-center">
+        <PeerAvatar name={state.peerName || "?"} size={120} ripple />
+        <div>
+          <p className="font-heading text-2xl font-bold text-white">{state.peerName || "Contact"}</p>
+          <div className="mt-1 flex items-center justify-center gap-1 text-sm text-white/70">
+            <span>Calling</span>
+            <span className="call-dot" style={{ animationDelay: "0s" }} />
+            <span className="call-dot" style={{ animationDelay: "0.2s" }} />
+            <span className="call-dot" style={{ animationDelay: "0.4s" }} />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex justify-center pb-4">
+        <CircleButton
+          onClick={onEnd}
+          label="Cancel"
+          ariaLabel="Cancel call"
+          size="lg"
+          variant="red"
+        >
+          <IconPhoneOff className="h-6 w-6 text-white" />
+        </CircleButton>
+      </div>
+    </div>
+  );
+}
+
+// ─── ConnectingView ───────────────────────────────────────────────────────────
+
+function ConnectingView({
+  state,
+  onEnd,
+}: {
+  state: CallUiState;
+  onEnd: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-between px-6 py-10" style={{ minHeight: "100%" }}>
+      <div className="flex flex-col items-center gap-5 text-center">
+        <PeerAvatar name={state.peerName || "?"} size={120} ripple />
+        <div>
+          <p className="font-heading text-2xl font-bold text-white">{state.peerName || "Contact"}</p>
+          <p className="mt-1 text-sm text-white/70">Connecting…</p>
+        </div>
+      </div>
+
+      <div className="flex justify-center pb-4">
+        <CircleButton
+          onClick={onEnd}
+          label="Cancel"
+          ariaLabel="Cancel call"
+          size="lg"
+          variant="red"
+        >
+          <IconPhoneOff className="h-6 w-6 text-white" />
+        </CircleButton>
+      </div>
+    </div>
+  );
+}
+
+// ─── AudioCallView ────────────────────────────────────────────────────────────
+
+function AudioCallView({
+  state,
+  onEnd,
+  onToggleMute,
+}: {
+  state: CallUiState;
+  onEnd: () => void;
+  onToggleMute: () => void;
+}) {
+  return (
+    <div className="flex h-full flex-col items-center justify-between px-6 py-10">
+      <div className="flex flex-col items-center gap-5 text-center">
+        <PeerAvatar name={state.peerName || "?"} size={140} />
+        <div>
+          <p className="font-heading text-white" style={{ fontSize: "1.5rem", fontWeight: 700 }}>
+            {state.peerName || "Contact"}
+          </p>
+          <p className="mt-1 text-sm text-white/70">{formatCallDuration(state.durationSeconds)}</p>
+        </div>
+        <AudioWaveform active={!state.muted} />
+      </div>
+
+      <div className="w-full">
+        <div className="rounded-2xl bg-black/30 px-6 py-5">
+          <div className="flex items-center justify-center gap-8">
+            <CircleButton
+              onClick={onToggleMute}
+              label={state.muted ? "Unmute" : "Mute"}
+              ariaLabel={state.muted ? "Unmute microphone" : "Mute microphone"}
+              variant={state.muted ? "amber" : "default"}
+            >
+              {state.muted ? (
+                <IconMicOff className="h-6 w-6 text-white" />
+              ) : (
+                <IconMic className="h-6 w-6 text-white" />
+              )}
+            </CircleButton>
+
+            <button
+              type="button"
+              className="flex flex-col items-center gap-1 opacity-40 cursor-not-allowed"
+              aria-label="Speaker"
+              disabled
+            >
+              <div className="h-14 w-14 flex items-center justify-center rounded-full bg-white/20">
+                <IconSpeaker className="h-6 w-6 text-white" />
+              </div>
+              <span className="text-xs text-white/80">Speaker</span>
+            </button>
+
+            <CircleButton
+              onClick={onEnd}
+              label="End call"
+              ariaLabel="End call"
+              size="lg"
+              variant="red"
+            >
+              <IconPhoneOff className="h-6 w-6 text-white" />
+            </CircleButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── VideoCallView ────────────────────────────────────────────────────────────
+
+function VideoCallView({
+  state,
+  localStream,
+  remoteStream,
+  onEnd,
+  onToggleMute,
+  onToggleCamera,
+  onSwitchCamera,
+  onToggleFullscreen,
+}: {
+  state: CallUiState;
+  localStream: MediaStream | null;
+  remoteStream: MediaStream | null;
+  onEnd: () => void;
+  onToggleMute: () => void;
+  onToggleCamera: () => void;
+  onSwitchCamera: () => void;
+  onToggleFullscreen: () => void;
+}) {
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const hideTimerRef = useRef<number | null>(null);
+
+  const showControls = useCallback(() => {
+    setControlsVisible(true);
+    if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = window.setTimeout(() => setControlsVisible(false), 3000);
+  }, []);
+
+  // Schedule auto-hide on mount
+  useEffect(() => {
+    hideTimerRef.current = window.setTimeout(() => setControlsVisible(false), 3000);
+    return () => {
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    };
+  }, []);
+
+  return (
+    <div
+      className="relative h-full w-full bg-black"
+      onMouseMove={showControls}
+      onTouchStart={showControls}
+    >
+      {/* Remote video — full screen */}
+      <StreamVideo
+        stream={remoteStream}
+        speakerSelectionSupported={state.speakerSelectionSupported}
+        className="h-full w-full object-cover"
+      />
+
+      {/* Local preview — bottom right */}
+      <div className="absolute bottom-24 right-4 h-[90px] w-[120px] overflow-hidden rounded-xl border border-white/30 bg-black/60 shadow-lg">
+        <StreamVideo stream={localStream} muted className="h-full w-full object-cover" />
+      </div>
+
+      {/* Top bar */}
+      <div
+        className={`call-controls-bar absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent px-4 py-3${controlsVisible ? "" : " call-controls-bar--hidden"}`}
+      >
+        <span className="font-heading text-sm font-bold text-white">AgroConnect</span>
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-medium text-white/90">{state.peerName}</span>
+          <span className="text-sm text-white/70">{formatCallDuration(state.durationSeconds)}</span>
+          <span className="h-2 w-2 rounded-full bg-fresh-green" aria-label="Connected" />
+        </div>
+      </div>
+
+      {/* Bottom controls bar */}
+      <div
+        className={`call-controls-bar absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-6 pt-10${controlsVisible ? "" : " call-controls-bar--hidden"}`}
+      >
+        <div className="flex items-center justify-center gap-6">
+          <CircleButton
+            onClick={onToggleMute}
+            label={state.muted ? "Unmute" : "Mute"}
+            ariaLabel={state.muted ? "Unmute microphone" : "Mute microphone"}
+            variant={state.muted ? "amber" : "default"}
+          >
+            {state.muted ? (
+              <IconMicOff className="h-6 w-6 text-white" />
+            ) : (
+              <IconMic className="h-6 w-6 text-white" />
+            )}
+          </CircleButton>
+
+          <CircleButton
+            onClick={onToggleCamera}
+            label={state.cameraOff ? "Cam on" : "Cam off"}
+            ariaLabel={state.cameraOff ? "Turn camera on" : "Turn camera off"}
+            variant={state.cameraOff ? "amber" : "default"}
+          >
+            {state.cameraOff ? (
+              <IconCameraOff className="h-6 w-6 text-white" />
+            ) : (
+              <IconCamera className="h-6 w-6 text-white" />
+            )}
+          </CircleButton>
+
+          {state.canSwitchCamera && (
+            <CircleButton
+              onClick={onSwitchCamera}
+              label="Flip"
+              ariaLabel="Switch camera"
+            >
+              <IconRotate className="h-6 w-6 text-white" />
+            </CircleButton>
+          )}
+
+          <CircleButton
+            onClick={onToggleFullscreen}
+            label={state.fullscreen ? "Exit" : "Full"}
+            ariaLabel={state.fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+          >
+            {state.fullscreen ? (
+              <IconCompress className="h-6 w-6 text-white" />
+            ) : (
+              <IconExpand className="h-6 w-6 text-white" />
+            )}
+          </CircleButton>
+
+          <CircleButton
+            onClick={onEnd}
+            label="End"
+            ariaLabel="End call"
+            size="lg"
+            variant="red"
+          >
+            <IconPhoneOff className="h-6 w-6 text-white" />
+          </CircleButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── EndedView ────────────────────────────────────────────────────────────────
+
+function EndedView({ state }: { state: CallUiState }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 px-6 py-10 text-center" style={{ minHeight: "100%" }}>
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20">
+        <IconPhone className="h-7 w-7 text-white/60" />
+      </div>
+      <div>
+        <p className="font-heading text-xl font-bold text-white">Call ended</p>
+        {state.durationSeconds > 0 && (
+          <p className="mt-1 text-sm text-white/70">{formatCallDuration(state.durationSeconds)}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── ErrorView ────────────────────────────────────────────────────────────────
+
+function ErrorView({
+  state,
+  onDismiss,
+}: {
+  state: CallUiState;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 px-6 py-10 text-center" style={{ minHeight: "100%" }}>
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-red-500/30">
+        <IconAlertCircle className="h-8 w-8 text-red-300" />
+      </div>
+      <div>
+        <p className="font-heading text-xl font-bold text-white">Call unavailable</p>
+        {state.error && <p className="mt-2 max-w-xs text-sm text-white/80">{state.error}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="mt-2 rounded-full bg-white/20 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/30"
+      >
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+// ─── CallOverlay ──────────────────────────────────────────────────────────────
 
 function CallOverlay({
   overlayRef,
@@ -867,105 +1472,103 @@ function CallOverlay({
   onToggleFullscreen: () => void;
 }) {
   if (state.phase === "idle") return null;
-  const isVideo = state.call?.call_type === "video";
-  const title =
-    state.phase === "incoming"
-      ? `Incoming ${isVideo ? "video" : "audio"} call`
-      : state.phase === "outgoing"
-        ? `Calling ${state.peerName || "contact"}`
-        : state.phase === "connecting"
-          ? "Connecting…"
-          : state.phase === "connected"
-            ? state.peerName || "In call"
-            : state.phase === "error"
-              ? "Call unavailable"
-              : "Call ended";
+
+  const isVideoCall = state.call?.call_type === "video";
+  const isConnectedVideo = state.phase === "connected" && isVideoCall;
+
+  // Video call gets a full-screen black treatment; all others use the brand gradient
+  const bgClass = isConnectedVideo
+    ? "bg-black"
+    : state.phase === "error"
+      ? "bg-gradient-to-br from-red-900/90 via-deep-navy to-deep-navy"
+      : "bg-gradient-to-br from-agro-green to-deep-navy";
+
+  // Height: video connected = full viewport; others = auto-height centered card
+  const isFullHeight = isConnectedVideo || state.phase === "incoming" || state.phase === "connected";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-deep-navy/45 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Call">
-      <div ref={overlayRef} className="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl">
-        <div className="relative bg-deep-navy p-4 text-white">
-          {isVideo && (state.phase === "connected" || state.phase === "connecting") ? (
-            <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black/40">
-              <StreamVideo
-                stream={remoteStream}
-                speakerSelectionSupported={state.speakerSelectionSupported}
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute bottom-3 right-3 h-28 w-20 overflow-hidden rounded-xl border border-white/20 bg-black/50 sm:h-32 sm:w-24">
-                <StreamVideo stream={localStream} muted className="h-full w-full object-cover" />
-              </div>
-            </div>
-          ) : (
-            <div className="flex aspect-[16/9] flex-col items-center justify-center rounded-2xl bg-white/5">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white/10 text-2xl font-bold">
-                {(state.peerName || "A").charAt(0).toUpperCase()}
-              </div>
-              <p className="mt-3 text-sm text-white/70">{isVideo ? "Video call" : "Audio call"}</p>
-              {state.phase === "connected" && (
-                <p className="mt-1 text-lg font-semibold">{formatCallDuration(state.durationSeconds)}</p>
-              )}
-              {state.speakerSelectionSupported && (
-                <p className="mt-2 text-[11px] text-white/55">Speaker output selection supported by this browser.</p>
-              )}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        state.phase === "incoming"
+          ? "Incoming call"
+          : state.phase === "outgoing"
+            ? "Outgoing call"
+            : "Active call"
+      }
+    >
+      {/* Backdrop for non-full-height phases */}
+      {!isFullHeight && (
+        <div className="absolute inset-0 bg-deep-navy/60 backdrop-blur-sm" />
+      )}
+
+      <div
+        ref={overlayRef}
+        className={`relative ${isFullHeight ? "h-full w-full" : "w-full max-w-sm mx-4 rounded-3xl overflow-hidden shadow-2xl"} ${bgClass}`}
+        style={isFullHeight ? {} : { minHeight: 420 }}
+      >
+        {state.phase === "incoming" && (
+          <IncomingCallView
+            state={state}
+            onAccept={() => void onAccept()}
+            onReject={() => void onReject()}
+          />
+        )}
+
+        {state.phase === "outgoing" && (
+          <OutgoingCallView
+            state={state}
+            onEnd={() => void onEnd()}
+          />
+        )}
+
+        {state.phase === "connecting" && (
+          <ConnectingView
+            state={state}
+            onEnd={() => void onEnd()}
+          />
+        )}
+
+        {state.phase === "connected" && isVideoCall && (
+          <VideoCallView
+            state={state}
+            localStream={localStream}
+            remoteStream={remoteStream}
+            onEnd={() => void onEnd()}
+            onToggleMute={onToggleMute}
+            onToggleCamera={onToggleCamera}
+            onSwitchCamera={onSwitchCamera}
+            onToggleFullscreen={onToggleFullscreen}
+          />
+        )}
+
+        {state.phase === "connected" && !isVideoCall && (
+          <AudioCallView
+            state={state}
+            onEnd={() => void onEnd()}
+            onToggleMute={onToggleMute}
+          />
+        )}
+
+        {state.phase === "ended" && <EndedView state={state} />}
+
+        {state.phase === "error" && (
+          <ErrorView
+            state={state}
+            onDismiss={() => void onEnd()}
+          />
+        )}
+
+        {/* Inline error banner for non-terminal phases */}
+        {state.error &&
+          state.phase !== "error" &&
+          state.phase !== "ended" && (
+            <div className="absolute inset-x-4 top-4 rounded-xl bg-red-600/80 px-4 py-2 text-xs font-medium text-white backdrop-blur-sm">
+              {state.error}
             </div>
           )}
-        </div>
-        <div className="space-y-3 p-4 sm:p-5">
-          <div>
-            <p className="font-heading text-lg font-bold text-deep-navy">{title}</p>
-            {state.call && state.phase !== "incoming" && (
-              <p className="text-xs text-deep-navy/55">
-                {state.call.call_type === "video" ? "Video call" : "Audio call"}
-                {state.phase === "connected" ? ` · ${formatCallDuration(state.durationSeconds)}` : ""}
-              </p>
-            )}
-            {state.error && <p className="mt-1 text-sm text-red-700">{state.error}</p>}
-            {state.phase === "incoming" && state.call && (
-              <p className="mt-1 text-sm text-deep-navy/65">{state.peerName || "Someone"} is calling you.</p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {state.phase === "incoming" ? (
-              <>
-                <button type="button" onClick={() => void onAccept()} className="flex-1 rounded-full bg-agro-green px-4 py-2.5 text-sm font-bold text-white hover:bg-deep-navy">
-                  Accept
-                </button>
-                <button type="button" onClick={() => void onReject()} className="flex-1 rounded-full border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-100">
-                  Decline
-                </button>
-              </>
-            ) : state.phase === "error" || state.phase === "ended" ? null : (
-              <>
-                <button type="button" onClick={onToggleMute} className={`rounded-full px-4 py-2 text-sm font-semibold ${state.muted ? "bg-amber-100 text-amber-800" : "bg-soft-bg text-deep-navy"}`}>
-                  {state.muted ? "Unmute" : "Mute"}
-                </button>
-                {isVideo && (
-                  <>
-                    <button type="button" onClick={onToggleCamera} className={`rounded-full px-4 py-2 text-sm font-semibold ${state.cameraOff ? "bg-amber-100 text-amber-800" : "bg-soft-bg text-deep-navy"}`}>
-                      {state.cameraOff ? "Camera on" : "Camera off"}
-                    </button>
-                    {state.canSwitchCamera && (
-                      <button type="button" onClick={onSwitchCamera} className="rounded-full bg-soft-bg px-4 py-2 text-sm font-semibold text-deep-navy">
-                        Switch camera
-                      </button>
-                    )}
-                    <button type="button" onClick={onToggleFullscreen} className="rounded-full bg-soft-bg px-4 py-2 text-sm font-semibold text-deep-navy">
-                      {state.fullscreen ? "Exit full screen" : "Full screen"}
-                    </button>
-                  </>
-                )}
-                <button type="button" onClick={() => void onEnd()} className="ml-auto rounded-full bg-red-600 px-5 py-2 text-sm font-bold text-white hover:bg-red-700">
-                  {state.phase === "outgoing" ? "Cancel" : "End call"}
-                </button>
-              </>
-            )}
-          </div>
-          <p className="text-[11px] text-deep-navy/45">
-            Calls use authenticated signaling. Audio/video quality depends on your network and TURN configuration.
-            {state.speakerSelectionSupported ? " Browser speaker-output selection is supported where the device exposes it." : ""}
-          </p>
-        </div>
       </div>
     </div>
   );
