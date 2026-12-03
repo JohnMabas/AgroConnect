@@ -18,6 +18,7 @@ import {
   assignAgentHandler,
   listAgentsHandler,
   deactivateAgentHandler,
+  getMyCooperativeStatsHandler,
 } from "./cooperatives.controller.js";
 import {
   inviteAgentHandler,
@@ -40,6 +41,14 @@ export function createCooperativesRouter(): Router {
 
   // ─── My memberships (must come before /:id routes) ────────────────────────
   router.get("/memberships/me", authenticate, getMyMembershipsHandler);
+
+  // ─── My cooperative dashboard stats (before /:id routes) ──────────────────
+  router.get(
+    "/me/stats",
+    authenticate,
+    requireRoles("cooperative", "admin"),
+    getMyCooperativeStatsHandler,
+  );
 
   // ─── Cooperative CRUD ──────────────────────────────────────────────────────
   router.post("/", authenticate, createCooperativeHandler);

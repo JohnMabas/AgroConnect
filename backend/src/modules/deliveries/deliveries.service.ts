@@ -658,11 +658,13 @@ export async function getMyDeliveryStats(
 ): Promise<MyDeliveryStats> {
   const [row] = (await sequelize.query(
     `SELECT
+       COUNT(*)::int AS total_deliveries,
        COUNT(CASE WHEN status = 'assigned' THEN 1 END)::int AS awaiting_acceptance,
        COUNT(CASE WHEN status = 'accepted' THEN 1 END)::int AS accepted,
        COUNT(CASE WHEN status IN ('picked_up', 'in_transit') THEN 1 END)::int AS active,
        COUNT(CASE WHEN status = 'completed' THEN 1 END)::int AS completed,
-       COUNT(CASE WHEN status = 'failed' THEN 1 END)::int AS failed
+       COUNT(CASE WHEN status = 'failed' THEN 1 END)::int AS failed,
+       COUNT(CASE WHEN status = 'cancelled' THEN 1 END)::int AS cancelled
      FROM deliveries
      WHERE transporter_id = :userId`,
     {
@@ -671,12 +673,32 @@ export async function getMyDeliveryStats(
     },
   )) as Array<Record<string, string | number | null>>;
 
+  const earningsRows = (await sequelize.query(
+    `SELECT
+       currency,
+       COALESCE(SUM(delivery_fee_minor), 0)::double precision AS amount_minor
+     FROM deliveries
+     WHERE transporter_id = :userId
+       AND status = 'completed'
+     GROUP BY currency`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<{ currency: string; amount_minor: string | number }>;
+
   return {
+    total_deliveries: Number(row?.total_deliveries ?? 0),
     awaiting_acceptance: Number(row?.awaiting_acceptance ?? 0),
     accepted: Number(row?.accepted ?? 0),
     active: Number(row?.active ?? 0),
     completed: Number(row?.completed ?? 0),
     failed: Number(row?.failed ?? 0),
+    cancelled: Number(row?.cancelled ?? 0),
+    earnings: earningsRows.map((entry) => ({
+      currency: String(entry.currency),
+      amount_minor: Number(entry.amount_minor ?? 0),
+    })),
   };
 }
 

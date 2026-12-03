@@ -644,11 +644,20 @@ describe("GET /api/buyer-requests/me/stats", () => {
       .get("/api/buyer-requests/me/stats")
       .set("Authorization", `Bearer ${token}`);
     expect(activeRes.status).toBe(200);
-    expect(activeRes.body.data.stats).toEqual({
+    expect(activeRes.body.data.stats).toMatchObject({
       active_requests: 2,
       fulfilled_requests: 0,
       closed_requests: 0,
     });
+    // New fields
+    expect(activeRes.body.data.stats).toMatchObject({
+      total_requests: 2,
+      offers_received: 0,
+      accepted_offers: 0,
+      active_orders: 0,
+      completed_orders: 0,
+    });
+    expect(Array.isArray(activeRes.body.data.stats.total_spent)).toBe(true);
 
     await request(app)
       .patch(`/api/buyer-requests/${paused.id}/cancel`)
@@ -659,11 +668,30 @@ describe("GET /api/buyer-requests/me/stats", () => {
       .get("/api/buyer-requests/me/stats")
       .set("Authorization", `Bearer ${token}`);
     expect(closedRes.status).toBe(200);
-    expect(closedRes.body.data.stats).toEqual({
+    expect(closedRes.body.data.stats).toMatchObject({
       active_requests: 1,
       fulfilled_requests: 0,
       closed_requests: 1,
+      total_requests: 2,
     });
+  });
+
+  it("isolates stats to the authenticated buyer", async () => {
+    const buyerA = await registerAndLogin(nextPhone());
+    const buyerB = await registerAndLogin(nextPhone());
+
+    await createBuyerRequest(buyerA.token);
+    await createBuyerRequest(buyerA.token);
+
+    const resA = await request(app)
+      .get("/api/buyer-requests/me/stats")
+      .set("Authorization", `Bearer ${buyerA.token}`);
+    const resB = await request(app)
+      .get("/api/buyer-requests/me/stats")
+      .set("Authorization", `Bearer ${buyerB.token}`);
+
+    expect(resA.body.data.stats.total_requests).toBe(2);
+    expect(resB.body.data.stats.total_requests).toBe(0);
   });
 });
 

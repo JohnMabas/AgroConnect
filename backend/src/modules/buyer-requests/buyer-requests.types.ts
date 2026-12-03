@@ -54,4 +54,11 @@ export interface BuyerRequestStats {
   active_requests: number;
   fulfilled_requests: number;
   closed_requests: number;
+  total_requests: number;
+  offers_received: number;
+  accepted_offers: number;
+  active_orders: number;
+  completed_orders: number;
+  /** Completed, paid order value grouped by currency (major units). */
+  total_spent: Array<{ currency: string; amount: number }>;
 }

@@ -71,6 +71,15 @@ export interface ListingStats {
   available_quantity: number;
   reserved_quantity: number;
   sold_quantity: number;
+  total_listings: number;
+  draft_listings: number;
+  sold_out_listings: number;
+  closed_listings: number;
+  pending_payment_orders: number;
+  active_orders: number;
+  completed_orders: number;
+  /** Completed, paid order value grouped by currency (major units). */
+  earnings: Array<{ currency: string; amount: number }>;
 }
 
 export interface InventoryAdjustmentData {

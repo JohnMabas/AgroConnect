@@ -26,6 +26,7 @@ import {
   listAgents,
   deactivateAgent,
 } from "./cooperatives.service.js";
+import { getMyCooperativeStats } from "./cooperative-stats.service.js";
 
 function zodErrorToFields(err: ZodError) {
   return err.errors.map((e) => ({
@@ -76,6 +77,28 @@ export async function getMyCooperativeHandler(
     }
     const cooperative = await getMyCooperative(req.user.sub);
     res.json({ success: true, data: { cooperative } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function getMyCooperativeStatsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const stats = await getMyCooperativeStats(req.user.sub);
+    res.json({ success: true, data: { stats } });
   } catch (err) {
     const e = err as Error & { code?: string };
     if (e.code === "NOT_FOUND") {

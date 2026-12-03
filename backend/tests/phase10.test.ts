@@ -735,13 +735,17 @@ describe("Phase 10 delivery assignment and lifecycle", () => {
       .set("Authorization", `Bearer ${transporter.token}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.data.stats).toEqual({
+    expect(res.body.data.stats).toMatchObject({
       awaiting_acceptance: 1,
       accepted: 0,
       active: 0,
       completed: 0,
       failed: 0,
+      // New fields
+      total_deliveries: 1,
+      cancelled: 0,
     });
+    expect(Array.isArray(res.body.data.stats.earnings)).toBe(true);
   });
 
   it("enforces the delivery status lifecycle and order consistency", async () => {

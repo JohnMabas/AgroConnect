@@ -398,8 +398,9 @@ export async function getMyBuyerRequestStats(
 ): Promise<BuyerRequestStats> {
   await expireBuyerRequests();
 
-  const [row] = (await sequelize.query(
+  const [requests] = (await sequelize.query(
     `SELECT
+       COUNT(*)::int AS total_requests,
        COUNT(CASE WHEN status IN ('open', 'paused') THEN 1 END)::int AS active_requests,
        COUNT(CASE WHEN status = 'fulfilled' THEN 1 END)::int AS fulfilled_requests,
        COUNT(CASE WHEN status IN ('cancelled', 'expired') THEN 1 END)::int AS closed_requests
@@ -411,10 +412,58 @@ export async function getMyBuyerRequestStats(
     },
   )) as Array<Record<string, string | number | null>>;
 
+  const [offers] = (await sequelize.query(
+    `SELECT
+       COUNT(*)::int AS offers_received,
+       COUNT(CASE WHEN status = 'accepted' THEN 1 END)::int AS accepted_offers
+     FROM offers
+     WHERE buyer_id = :userId`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<Record<string, string | number | null>>;
+
+  const [orders] = (await sequelize.query(
+    `SELECT
+       COUNT(CASE WHEN status IN ('pending_payment', 'processing', 'ready_for_delivery', 'in_transit') THEN 1 END)::int AS active_orders,
+       COUNT(CASE WHEN status = 'completed' THEN 1 END)::int AS completed_orders
+     FROM orders
+     WHERE buyer_id = :userId`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<Record<string, string | number | null>>;
+
+  const spentRows = (await sequelize.query(
+    `SELECT
+       currency,
+       COALESCE(SUM(total_amount), 0)::float AS amount
+     FROM orders
+     WHERE buyer_id = :userId
+       AND status = 'completed'
+       AND payment_status IN ('paid', 'partially_refunded')
+     GROUP BY currency`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<{ currency: string; amount: string | number }>;
+
   return {
-    active_requests: Number(row?.active_requests ?? 0),
-    fulfilled_requests: Number(row?.fulfilled_requests ?? 0),
-    closed_requests: Number(row?.closed_requests ?? 0),
+    total_requests: Number(requests?.total_requests ?? 0),
+    active_requests: Number(requests?.active_requests ?? 0),
+    fulfilled_requests: Number(requests?.fulfilled_requests ?? 0),
+    closed_requests: Number(requests?.closed_requests ?? 0),
+    offers_received: Number(offers?.offers_received ?? 0),
+    accepted_offers: Number(offers?.accepted_offers ?? 0),
+    active_orders: Number(orders?.active_orders ?? 0),
+    completed_orders: Number(orders?.completed_orders ?? 0),
+    total_spent: spentRows.map((entry) => ({
+      currency: String(entry.currency),
+      amount: Math.round(Number(entry.amount ?? 0) * 100) / 100,
+    })),
   };
 }
 

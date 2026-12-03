@@ -402,12 +402,50 @@ describe("GET /api/listings/me/stats", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.stats).toEqual({
+    // Core fields preserved
+    expect(res.body.data.stats).toMatchObject({
       active_listings: 2,
       available_quantity: 140,
       reserved_quantity: 0,
       sold_quantity: 0,
     });
+    // New aggregated fields
+    expect(res.body.data.stats).toMatchObject({
+      total_listings: 3,
+      draft_listings: 1,
+      sold_out_listings: 0,
+      closed_listings: 0,
+      pending_payment_orders: 0,
+      active_orders: 0,
+      completed_orders: 0,
+    });
+    expect(Array.isArray(res.body.data.stats.earnings)).toBe(true);
+  });
+
+  it("isolates stats to the authenticated farmer and cannot read another farmer's stats", async () => {
+    const farmerA = await registerFarmerAndLogin(nextPhone());
+    const farmerB = await registerFarmerAndLogin(nextPhone());
+    const produceTypeId = await getFirstProduceTypeId();
+
+    // farmerA creates 3 listings
+    for (let i = 0; i < 3; i++) {
+      const id = await createDraftListing(farmerA.token, produceTypeId, { quantity: 10 });
+      await publishListing(farmerA.token, id);
+    }
+
+    // farmerB creates 1 listing
+    const bId = await createDraftListing(farmerB.token, produceTypeId, { quantity: 5 });
+    await publishListing(farmerB.token, bId);
+
+    const resA = await request(app)
+      .get("/api/listings/me/stats")
+      .set("Authorization", `Bearer ${farmerA.token}`);
+    const resB = await request(app)
+      .get("/api/listings/me/stats")
+      .set("Authorization", `Bearer ${farmerB.token}`);
+
+    expect(resA.body.data.stats.active_listings).toBe(3);
+    expect(resB.body.data.stats.active_listings).toBe(1);
   });
 });
 

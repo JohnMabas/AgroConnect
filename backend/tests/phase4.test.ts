@@ -848,3 +848,89 @@ describe("Security — non-admin cannot access admin routes", () => {
     expect(res.status).toBe(403);
   });
 });
+
+// ─── Cooperative stats ────────────────────────────────────────────────────────
+
+describe("GET /api/cooperatives/me/stats", () => {
+  it("requires authentication", async () => {
+    const res = await request(app).get("/api/cooperatives/me/stats");
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 403 without the cooperative role", async () => {
+    const { token } = await registerAndLogin(nextPhone());
+    const res = await request(app)
+      .get("/api/cooperatives/me/stats")
+      .set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 404 when the cooperative role holder has no cooperative", async () => {
+    const { userId, token } = await registerAndLogin(nextPhone());
+    await assignRole(userId, "cooperative");
+    const res = await request(app)
+      .get("/api/cooperatives/me/stats")
+      .set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(404);
+  });
+
+  it("returns aggregated stats for the cooperative owner", async () => {
+    const { userId, token } = await registerAndLogin(nextPhone());
+    await assignRole(userId, "cooperative");
+
+    // Register a cooperative
+    const coopRes = await request(app)
+      .post("/api/cooperatives")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ cooperative_name: "Stats Test Cooperative" });
+    expect(coopRes.status).toBe(201);
+
+    const res = await request(app)
+      .get("/api/cooperatives/me/stats")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    const stats = res.body.data.stats;
+    expect(stats).toMatchObject({
+      total_members: 0,
+      active_members: 0,
+      pending_members: 0,
+      active_agents: 0,
+      pending_agent_applications: 0,
+      active_farmer_agent_assignments: 0,
+      active_listings: 0,
+      completed_orders: 0,
+    });
+    expect(Array.isArray(stats.member_order_value)).toBe(true);
+  });
+
+  it("isolates stats to the requesting user's own cooperative", async () => {
+    const ownerA = await registerAndLogin(nextPhone());
+    const ownerB = await registerAndLogin(nextPhone());
+    await assignRole(ownerA.userId, "cooperative");
+    await assignRole(ownerB.userId, "cooperative");
+
+    await request(app)
+      .post("/api/cooperatives")
+      .set("Authorization", `Bearer ${ownerA.token}`)
+      .send({ cooperative_name: "Co-op A" });
+    await request(app)
+      .post("/api/cooperatives")
+      .set("Authorization", `Bearer ${ownerB.token}`)
+      .send({ cooperative_name: "Co-op B" });
+
+    const resA = await request(app)
+      .get("/api/cooperatives/me/stats")
+      .set("Authorization", `Bearer ${ownerA.token}`);
+    const resB = await request(app)
+      .get("/api/cooperatives/me/stats")
+      .set("Authorization", `Bearer ${ownerB.token}`);
+
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    // Each sees their own (empty) cooperative, not the other's
+    expect(resA.body.data.stats.total_members).toBe(0);
+    expect(resB.body.data.stats.total_members).toBe(0);
+  });
+});

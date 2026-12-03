@@ -301,7 +301,11 @@ export async function getMyListingStats(userId: string): Promise<ListingStats> {
 
   const [row] = (await sequelize.query(
     `SELECT
+       COUNT(*)::int AS total_listings,
        COUNT(CASE WHEN status = 'published' THEN 1 END)::int AS active_listings,
+       COUNT(CASE WHEN status = 'draft' THEN 1 END)::int AS draft_listings,
+       COUNT(CASE WHEN status = 'sold_out' THEN 1 END)::int AS sold_out_listings,
+       COUNT(CASE WHEN status IN ('closed', 'expired') THEN 1 END)::int AS closed_listings,
        COALESCE(SUM(CASE WHEN status = 'published' THEN available_quantity ELSE 0 END), 0)::float AS available_quantity,
        COALESCE(SUM(CASE WHEN status = 'published' THEN reserved_quantity ELSE 0 END), 0)::float AS reserved_quantity,
        COALESCE(SUM(sold_quantity), 0)::float AS sold_quantity
@@ -313,13 +317,52 @@ export async function getMyListingStats(userId: string): Promise<ListingStats> {
     },
   )) as Array<Record<string, string | number | null>>;
 
+  const [orders] = (await sequelize.query(
+    `SELECT
+       COUNT(CASE WHEN status = 'pending_payment' THEN 1 END)::int AS pending_payment_orders,
+       COUNT(CASE WHEN status IN ('processing', 'ready_for_delivery', 'in_transit') THEN 1 END)::int AS active_orders,
+       COUNT(CASE WHEN status = 'completed' THEN 1 END)::int AS completed_orders
+     FROM orders
+     WHERE farmer_id = :userId`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<Record<string, string | number | null>>;
+
+  const earningsRows = (await sequelize.query(
+    `SELECT
+       currency,
+       COALESCE(SUM(total_amount), 0)::float AS amount
+     FROM orders
+     WHERE farmer_id = :userId
+       AND status = 'completed'
+       AND payment_status IN ('paid', 'partially_refunded')
+     GROUP BY currency`,
+    {
+      replacements: { userId },
+      type: QueryTypes.SELECT,
+    },
+  )) as Array<{ currency: string; amount: string | number }>;
+
   const round = (value: number) => Math.round(value * 100) / 100;
 
   return {
+    total_listings: Number(row?.total_listings ?? 0),
     active_listings: Number(row?.active_listings ?? 0),
+    draft_listings: Number(row?.draft_listings ?? 0),
+    sold_out_listings: Number(row?.sold_out_listings ?? 0),
+    closed_listings: Number(row?.closed_listings ?? 0),
     available_quantity: round(Number(row?.available_quantity ?? 0)),
     reserved_quantity: round(Number(row?.reserved_quantity ?? 0)),
     sold_quantity: round(Number(row?.sold_quantity ?? 0)),
+    pending_payment_orders: Number(orders?.pending_payment_orders ?? 0),
+    active_orders: Number(orders?.active_orders ?? 0),
+    completed_orders: Number(orders?.completed_orders ?? 0),
+    earnings: earningsRows.map((entry) => ({
+      currency: String(entry.currency),
+      amount: round(Number(entry.amount ?? 0)),
+    })),
   };
 }
 

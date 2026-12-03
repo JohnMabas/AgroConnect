@@ -129,9 +129,13 @@ export interface DeliverySummaryData {
 }
 
 export interface MyDeliveryStats {
+  total_deliveries: number;
   awaiting_acceptance: number;
   accepted: number;
   active: number;
   completed: number;
   failed: number;
+  cancelled: number;
+  /** Delivery-fee earnings for completed deliveries, grouped by currency. */
+  earnings: Array<{ currency: string; amount_minor: number }>;
 }
