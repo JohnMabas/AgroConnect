@@ -53,11 +53,12 @@ function ListingCard({ listing }: { listing: ListingData }) {
       <div className="aspect-[4/3] w-full overflow-hidden rounded-t-2xl bg-soft-bg">
         {primary ? (
           <ListingImage
-            src={primary.image_url}
+            src={primary.secure_url ?? primary.image_url}
             alt={listing.title}
             className="h-full w-full object-cover"
             loading="lazy"
             sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw"
+            variant="card"
           />
         ) : (
           <div

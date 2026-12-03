@@ -6,6 +6,7 @@ import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   profileApi,
   buyerRequestsApi,
+  type BuyerRequestStatsData,
   type UserProfileData,
 } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
@@ -15,22 +16,27 @@ import { ProfileCompletion } from "@/components/dashboard/profile-completion";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/dashboard/page-header";
 
-interface BuyerStats {
-  activeRequests: number | null;
-  fulfilledRequests: number | null;
-  cancelledRequests: number | null;
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toLocaleString()}`;
+  }
 }
 
 export default function BuyerDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("buyer");
-  const { recentNotifications } = useNotifications();
+  const { recentNotifications: recent } = useNotifications();
+  // The shared provider fetches a full page (10) to seed the notifications
+  // page; the dashboard card shows only the latest five.
+  const recentNotifications = recent ? recent.slice(0, 5) : null;
 
   const [profile, setProfile] = useState<UserProfileData | null>(null);
-  const [stats, setStats] = useState<BuyerStats>({
-    activeRequests: null,
-    fulfilledRequests: null,
-    cancelledRequests: null,
-  });
+  const [stats, setStats] = useState<BuyerRequestStatsData | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
@@ -48,15 +54,7 @@ export default function BuyerDashboardPage() {
         }
 
         if (statsRes.status === "fulfilled") {
-          const { active_requests, fulfilled_requests, closed_requests } =
-            statsRes.value.data.stats;
-          setStats({
-            activeRequests: active_requests,
-            fulfilledRequests: fulfilled_requests,
-            cancelledRequests: closed_requests,
-          });
-        } else {
-          setStats({ activeRequests: 0, fulfilledRequests: 0, cancelledRequests: 0 });
+          setStats(statsRes.value.data.stats);
         }
       } finally {
         setDataLoading(false);
@@ -121,10 +119,38 @@ export default function BuyerDashboardPage() {
 
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Active requests" value={stats.activeRequests} accentColor="text-agro-green" />
-        <StatCard label="Fulfilled requests" value={stats.fulfilledRequests} accentColor="text-deep-navy" />
-        <StatCard label="Closed / expired" value={stats.cancelledRequests} accentColor="text-deep-navy/50" />
+        <StatCard label="Active requests" value={stats?.active_requests ?? null} accentColor="text-agro-green" />
+        <StatCard label="Fulfilled requests" value={stats?.fulfilled_requests ?? null} accentColor="text-deep-navy" />
+        <StatCard label="Closed / expired" value={stats?.closed_requests ?? null} accentColor="text-deep-navy/50" />
       </div>
+
+      {/* Order + offer stats */}
+      {stats && (stats.offers_received > 0 || stats.active_orders > 0 || stats.completed_orders > 0) && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Offers received" value={stats.offers_received} accentColor="text-deep-navy" />
+          <StatCard label="Accepted offers" value={stats.accepted_offers} accentColor="text-agro-green" />
+          <StatCard label="Active orders" value={stats.active_orders} accentColor="text-harvest-gold" />
+          <StatCard label="Completed orders" value={stats.completed_orders} accentColor="text-agro-green" />
+        </div>
+      )}
+
+      {/* Spending */}
+      {stats && stats.total_spent.length > 0 && (
+        <div className="rounded-2xl border border-deep-navy/8 bg-white p-5 shadow-sm">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">
+            Total spent on completed orders
+          </p>
+          <div className="flex flex-wrap gap-4">
+            {stats.total_spent.map((entry) => (
+              <div key={entry.currency}>
+                <p className="font-heading text-2xl font-extrabold text-deep-navy">
+                  {formatMoney(entry.amount, entry.currency)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Profile completion */}
       <ProfileCompletion items={completionItems} />

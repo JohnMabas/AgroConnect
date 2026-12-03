@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
-import { cooperativeApi } from "@/lib/api";
+import { cooperativeApi, type CooperativeStatsData } from "@/lib/api";
 
 type CoopStatus = "pending" | "approved" | "rejected" | "suspended";
 type MembershipStatus = "pending" | "active" | "rejected" | "suspended" | "left";
@@ -57,6 +57,7 @@ export default function CooperativeDashboardPage() {
   const { token, loading: authLoading, error: authError } = useDashboardAuth();
 
   const [coop, setCoop] = useState<CooperativeData | null>(null);
+  const [coopStats, setCoopStats] = useState<CooperativeStatsData | null>(null);
   const [members, setMembers] = useState<MembershipData[]>([]);
   const [agents, setAgents] = useState<AgentData[]>([]);
   const [coopLoading, setCoopLoading] = useState(true);
@@ -69,11 +70,24 @@ export default function CooperativeDashboardPage() {
     if (!token) return;
     async function load() {
       try {
-        const res = (await cooperativeApi.getMe(token!)) as {
-          data: { cooperative: CooperativeData };
-        };
-        const coopData = res.data.cooperative;
+        const [meRes, statsRes] = await Promise.allSettled([
+          cooperativeApi.getMe(token!) as Promise<{
+            data: { cooperative: CooperativeData };
+          }>,
+          cooperativeApi.getMyStats(token!),
+        ]);
+
+        if (meRes.status === "rejected") {
+          // No cooperative yet — handled below
+          return;
+        }
+
+        const coopData = meRes.value.data.cooperative;
         setCoop(coopData);
+
+        if (statsRes.status === "fulfilled") {
+          setCoopStats(statsRes.value.data.stats);
+        }
 
         if (coopData.verification_status === "approved") {
           setMembersLoading(true);
@@ -282,11 +296,24 @@ export default function CooperativeDashboardPage() {
       {/* Only show member/agent sections if approved */}
       {coop.verification_status === "approved" && (
         <>
-          {/* Stats */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="Active Members" value={activeMembers.length} />
-            <StatCard label="Pending Requests" value={pendingMembers.length} />
-            <StatCard label="Active Agents" value={activeAgents.length} />
+          {/* Stats — prefer aggregated backend stats; fall back to local filter counts */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              label="Active members"
+              value={coopStats?.active_members ?? activeMembers.length}
+            />
+            <StatCard
+              label="Pending requests"
+              value={coopStats?.pending_members ?? pendingMembers.length}
+            />
+            <StatCard
+              label="Active agents"
+              value={coopStats?.active_agents ?? activeAgents.length}
+            />
+            <StatCard
+              label="Active listings"
+              value={coopStats?.active_listings ?? null}
+            />
           </div>
 
           {/* Pending membership requests */}
@@ -409,7 +436,15 @@ export default function CooperativeDashboardPage() {
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
-function StatCard({ label, value }: { label: string; value: number }) {
+function StatCard({ label, value }: { label: string; value: number | null }) {
+  if (value === null) {
+    return (
+      <div className="rounded-2xl border border-deep-navy/10 bg-white p-5 shadow-sm text-center">
+        <div className="mx-auto h-8 w-20 animate-pulse rounded-lg bg-deep-navy/8" />
+        <p className="mt-1 text-sm text-deep-navy/60">{label}</p>
+      </div>
+    );
+  }
   return (
     <div className="rounded-2xl border border-deep-navy/10 bg-white p-5 shadow-sm text-center">
       <p className="font-heading text-3xl font-extrabold text-agro-green">{value}</p>

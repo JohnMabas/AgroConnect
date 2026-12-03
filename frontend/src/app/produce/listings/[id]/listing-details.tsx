@@ -92,10 +92,12 @@ export default function ListingDetailsPage({ listingId }: { listingId: string })
           <div className="aspect-square overflow-hidden rounded-xl bg-fresh-green/10">
             {image ? (
               <ListingImage
-                src={image.image_url}
+                src={image.secure_url ?? image.image_url}
                 alt={listing.title}
                 className="h-full w-full object-cover"
                 sizes="(min-width: 768px) 45vw, 100vw"
+                variant="detail"
+                priority
               />
             ) : (
               <div
@@ -123,10 +125,11 @@ export default function ListingDetailsPage({ listingId }: { listingId: string })
                     }`}
                   >
                     <ListingImage
-                      src={item.image_url}
+                      src={item.secure_url ?? item.image_url}
                       alt=""
                       className="h-full w-full object-cover"
                       sizes="80px"
+                      variant="thumbnail"
                     />
                   </button>
                 </li>

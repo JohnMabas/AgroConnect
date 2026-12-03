@@ -1,6 +1,8 @@
 "use client";
+"use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import { agentApi, type ApiError } from "@/lib/api";
 
@@ -189,9 +191,9 @@ export default function AgentDashboardPage() {
       <section className="rounded-2xl border border-deep-navy/10 bg-white p-6 shadow-sm">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">Quick Actions</h2>
         <div className="flex flex-wrap gap-3 text-sm">
-          <a href="/agent/assisted-registration" className="rounded-full bg-agro-green px-4 py-2 font-semibold text-white">Register Farmer</a>
-          <a href="/messages" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Messages</a>
-          <a href="/notifications" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Notifications</a>
+          <Link href="/agent/assisted-registration" className="rounded-full bg-agro-green px-4 py-2 font-semibold text-white">Register Farmer</Link>
+          <Link href="/messages" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Messages</Link>
+          <Link href="/notifications" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Notifications</Link>
         </div>
       </section>
 

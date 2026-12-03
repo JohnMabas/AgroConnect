@@ -519,6 +519,19 @@ export const transporterApi = {
     }),
 };
 
+export interface CooperativeStatsData {
+  total_members: number;
+  active_members: number;
+  pending_members: number;
+  suspended_members: number;
+  active_agents: number;
+  pending_agent_applications: number;
+  active_farmer_agent_assignments: number;
+  active_listings: number;
+  completed_orders: number;
+  member_order_value: Array<{ currency: string; amount: number }>;
+}
+
 export const cooperativeApi = {
   create: (token: string, data: object) =>
     request("/cooperatives", {
@@ -530,6 +543,13 @@ export const cooperativeApi = {
     request("/cooperatives/me", {
       headers: { Authorization: `Bearer ${token}` },
     }),
+  getMyStats: (token: string) =>
+    request<{ success: boolean; data: { stats: CooperativeStatsData } }>(
+      "/cooperatives/me/stats",
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    ),
   getApproved: (token: string) =>
     request("/cooperatives/approved", {
       headers: { Authorization: `Bearer ${token}` },
@@ -719,6 +739,14 @@ export interface ListingStatsData {
   available_quantity: number;
   reserved_quantity: number;
   sold_quantity: number;
+  total_listings: number;
+  draft_listings: number;
+  sold_out_listings: number;
+  closed_listings: number;
+  pending_payment_orders: number;
+  active_orders: number;
+  completed_orders: number;
+  earnings: Array<{ currency: string; amount: number }>;
 }
 
 export interface PaginatedAdjustmentsData {
@@ -1236,6 +1264,12 @@ export interface BuyerRequestStatsData {
   active_requests: number;
   fulfilled_requests: number;
   closed_requests: number;
+  total_requests: number;
+  offers_received: number;
+  accepted_offers: number;
+  active_orders: number;
+  completed_orders: number;
+  total_spent: Array<{ currency: string; amount: number }>;
 }
 
 export interface BuyerRequestsListParams {
@@ -2218,11 +2252,14 @@ export interface DeliverySummaryData {
 }
 
 export interface MyDeliveryStatsData {
+  total_deliveries: number;
   awaiting_acceptance: number;
   accepted: number;
   active: number;
   completed: number;
   failed: number;
+  cancelled: number;
+  earnings: Array<{ currency: string; amount_minor: number }>;
 }
 
 export type DeliveryProblemCategory =
@@ -3658,13 +3695,13 @@ export const integrityAdminApi = {
 };
 
 export const agentManagementApi = {
-  inviteAgent: (token: string, coopId: string, payload: any) => request(`/cooperatives/${coopId}/agents/invite`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
+  inviteAgent: (token: string, coopId: string, payload: Record<string, unknown>) => request(`/cooperatives/${coopId}/agents/invite`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   listInvitations: (token: string, coopId: string) => request(`/cooperatives/${coopId}/agent-invitations`, { headers: { Authorization: `Bearer ${token}` } }),
   approveInvitation: (token: string, coopId: string, invitationId: string) => request(`/cooperatives/${coopId}/agent-invitations/${invitationId}/approve`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }),
   rejectInvitation: (token: string, coopId: string, invitationId: string, reason?: string) => request(`/cooperatives/${coopId}/agent-invitations/${invitationId}/reject`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ reason }) }),
   listApplications: (token: string, coopId: string) => request(`/cooperatives/${coopId}/agent-applications`, { headers: { Authorization: `Bearer ${token}` } }),
   reviewApplication: (token: string, coopId: string, appId: string, approve: boolean, reason?: string) => request(`/cooperatives/${coopId}/agent-applications/${appId}/${approve ? "approve" : "reject"}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ reason }) }),
-  assignFarmers: (token: string, coopId: string, payload: any) => request(`/cooperatives/${coopId}/assignments`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
+  assignFarmers: (token: string, coopId: string, payload: Record<string, unknown>) => request(`/cooperatives/${coopId}/assignments`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   listAssignments: (token: string, coopId: string) => request(`/cooperatives/${coopId}/assignments`, { headers: { Authorization: `Bearer ${token}` } }),
   listAssistedRegistrations: (token: string, coopId: string) => request(`/cooperatives/${coopId}/assisted-registrations`, { headers: { Authorization: `Bearer ${token}` } }),
   reviewAssistedRegistration: (token: string, coopId: string, regId: string, approve: boolean, notes?: string) => request(`/cooperatives/${coopId}/assisted-registrations/${regId}/${approve ? "approve" : "reject"}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ notes }) }),
@@ -3677,13 +3714,13 @@ export const agentManagementApi = {
   acceptInvitation: (token: string, invitationId: string) => request(`/agents/invitations/${invitationId}/accept`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }),
   declineInvitation: (token: string, invitationId: string) => request(`/agents/invitations/${invitationId}/decline`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }),
   myApplications: (token: string) => request(`/agents/me/applications`, { headers: { Authorization: `Bearer ${token}` } }),
-  submitAssistedRegistration: (token: string, coopId: string, payload: any) => request(`/agents/cooperatives/${coopId}/assisted-registrations`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
+  submitAssistedRegistration: (token: string, coopId: string, payload: Record<string, unknown>) => request(`/agents/cooperatives/${coopId}/assisted-registrations`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   myAssistedRegistrations: (token: string) => request(`/agents/me/assisted-registrations`, { headers: { Authorization: `Bearer ${token}` } }),
 };
 
 export const farmerAgentConsentApi = {
   listRelationships: (token: string) => request("/farmers/me/agent-relationships", { headers: { Authorization: `Bearer ${token}` } }),
-  grantConsent: (token: string, relationshipId: string, payload: any) => request(`/farmers/me/agent-relationships/${relationshipId}/consent`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
+  grantConsent: (token: string, relationshipId: string, payload: Record<string, unknown>) => request(`/farmers/me/agent-relationships/${relationshipId}/consent`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) }),
   revoke: (token: string, relationshipId: string, reason: string) => request(`/farmers/me/agent-relationships/${relationshipId}/revoke`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ reason }) }),
   listConsentRecords: (token: string) => request("/farmers/me/consent-records", { headers: { Authorization: `Bearer ${token}` } }),
   listAudit: (token: string) => request("/farmers/me/audit", { headers: { Authorization: `Bearer ${token}` } }),

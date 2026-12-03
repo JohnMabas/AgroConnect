@@ -7,6 +7,7 @@ import {
   transporterApi,
   deliveriesApi,
   type DeliveryData,
+  type MyDeliveryStatsData,
 } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
 import { useNotifications } from "@/components/notifications/notification-provider";
@@ -37,6 +38,8 @@ interface DeliveryStats {
   active: number;
   completed: number;
   failed: number;
+  cancelled: number;
+  total: number;
 }
 
 const EMPTY_DELIVERY_STATS: DeliveryStats = {
@@ -45,6 +48,8 @@ const EMPTY_DELIVERY_STATS: DeliveryStats = {
   active: 0,
   completed: 0,
   failed: 0,
+  cancelled: 0,
+  total: 0,
 };
 
 const APPROVAL_INFO: Record<ApprovalStatus, { badge: string; message: string }> = {
@@ -70,12 +75,14 @@ const APPROVAL_INFO: Record<ApprovalStatus, { badge: string; message: string }> 
 
 export default function TransporterDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("transporter");
-  const { recentNotifications } = useNotifications();
+  const { recentNotifications: recent } = useNotifications();
+  // The shared provider fetches a full page (10) to seed the notifications
+  // page; the dashboard card shows only the latest five.
+  const recentNotifications = recent ? recent.slice(0, 5) : null;
 
   const [profile, setProfile] = useState<TransporterProfile | null>(null);
-  const [deliveryStats, setDeliveryStats] = useState<DeliveryStats>(
-    EMPTY_DELIVERY_STATS,
-  );
+  const [deliveryStats, setDeliveryStats] = useState<DeliveryStats>(EMPTY_DELIVERY_STATS);
+  const [earnings, setEarnings] = useState<MyDeliveryStatsData["earnings"]>([]);
   const [recentDeliveries, setRecentDeliveries] = useState<DeliveryData[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
 
@@ -100,19 +107,25 @@ export default function TransporterDashboardPage() {
         }
         if (statsRes) {
           const {
+            total_deliveries,
             awaiting_acceptance,
             accepted,
             active,
             completed,
             failed,
+            cancelled,
+            earnings: earningsData,
           } = statsRes.data.stats;
           setDeliveryStats({
+            total: total_deliveries,
             awaitingAcceptance: awaiting_acceptance,
             accepted,
             active,
             completed,
             failed,
+            cancelled,
           });
+          setEarnings(earningsData);
         }
       } finally {
         setDataLoading(false);
@@ -216,7 +229,12 @@ export default function TransporterDashboardPage() {
       </section>
 
       {/* Delivery stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard
+          label="Total deliveries"
+          value={deliveryStats.total}
+          accentColor="text-deep-navy"
+        />
         <StatCard
           label="Awaiting acceptance"
           value={deliveryStats.awaitingAcceptance}
@@ -238,11 +256,35 @@ export default function TransporterDashboardPage() {
           accentColor="text-deep-navy"
         />
         <StatCard
-          label="Failed"
-          value={deliveryStats.failed}
+          label="Failed / cancelled"
+          value={deliveryStats.failed + deliveryStats.cancelled}
           accentColor="text-red-600"
         />
       </div>
+
+      {/* Earnings */}
+      {earnings.length > 0 && (
+        <div className="rounded-2xl border border-deep-navy/8 bg-white p-5 shadow-sm">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">
+            Earnings from completed deliveries
+          </p>
+          <div className="flex flex-wrap gap-4">
+            {earnings.map((entry) => {
+              const exponent = entry.currency === "NGN" || entry.currency === "GHS" || entry.currency === "ZAR" || entry.currency === "USD" ? 2 : 2;
+              const major = entry.amount_minor / Math.pow(10, exponent);
+              try {
+                return (
+                  <p key={entry.currency} className="font-heading text-2xl font-extrabold text-agro-green">
+                    {new Intl.NumberFormat("en-NG", { style: "currency", currency: entry.currency, maximumFractionDigits: 0 }).format(major)}
+                  </p>
+                );
+              } catch {
+                return <p key={entry.currency} className="font-heading text-2xl font-extrabold text-agro-green">{entry.currency} {major.toLocaleString()}</p>;
+              }
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Profile completion */}
       <ProfileCompletion items={completionItems} title="Transport profile completion" />

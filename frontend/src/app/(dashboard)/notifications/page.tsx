@@ -45,6 +45,10 @@ export default function NotificationsPage() {
   const {
     unreadCount,
     version,
+    recentNotifications,
+    recentTotal,
+    recentTotalPages,
+    loading: providerLoading,
     markRead: markNotificationRead,
     markAllRead: markAllNotificationsRead,
   } = useNotifications();
@@ -52,18 +56,48 @@ export default function NotificationsPage() {
   const [tab, setTab] = useState<Tab>("all");
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
-  const [notifications, setNotifications] = useState<NotificationData[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [fetchedNotifications, setFetchedNotifications] = useState<
+    NotificationData[]
+  >([]);
+  const [fetchedTotal, setFetchedTotal] = useState(0);
+  const [fetchedTotalPages, setFetchedTotalPages] = useState(0);
+  const [fetchedLoading, setFetchedLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
 
+  /**
+   * The default view (all, no category, page 1) is served straight from the
+   * NotificationProvider's shared snapshot, so opening this page issues no
+   * extra GET /notifications. Filtered, unread and paginated views fetch
+   * their own list, as do retries when the provider could not load.
+   */
+  const isDefaultView = tab === "all" && category === "" && page === 1;
+  const providerHasSnapshot =
+    isDefaultView && recentNotifications !== null && recentTotal !== null;
+
+  const notifications = providerHasSnapshot
+    ? recentNotifications
+    : fetchedNotifications;
+  const total = providerHasSnapshot ? recentTotal : fetchedTotal;
+  const totalPages = providerHasSnapshot
+    ? (recentTotalPages ?? 1)
+    : fetchedTotalPages;
+  const loading = providerHasSnapshot
+    ? false
+    : isDefaultView
+      ? providerLoading || fetchedLoading
+      : fetchedLoading;
+
+  /**
+   * Fetch the list for the current view. Only reached for filtered, unread
+   * or paginated views, for retries, and when the provider failed to load
+   * its shared snapshot.
+   */
   const load = useCallback(async () => {
     if (!token) return;
-    setLoading(true);
+    setFetchedLoading(true);
     setError("");
     try {
       const res = await notificationsApi.getNotifications(token, {
@@ -72,28 +106,47 @@ export default function NotificationsPage() {
         page,
         limit: PAGE_LIMIT,
       });
-      setNotifications(res.data.notifications);
-      setTotal(res.data.total);
-      setTotalPages(res.data.total_pages);
+      setFetchedNotifications(res.data.notifications);
+      setFetchedTotal(res.data.total);
+      setFetchedTotalPages(res.data.total_pages);
     } catch (err) {
       setError((err as ApiError).message || "Failed to load notifications.");
     } finally {
-      setLoading(false);
+      setFetchedLoading(false);
     }
   }, [token, tab, category, page]);
 
   useEffect(() => {
+    if (!token) return;
+
+    // Default view: the provider either is still loading its shared
+    // snapshot (wait — no duplicate request) or already has it (rendered
+    // from context without fetching). Only fall through to a direct fetch
+    // when the provider failed, or for non-default views.
+    if (isDefaultView && (providerLoading || recentNotifications !== null)) {
+      return;
+    }
+
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
-  }, [load, version]);
+  }, [
+    token,
+    isDefaultView,
+    providerLoading,
+    recentNotifications,
+    version,
+    load,
+  ]);
 
   async function handleMarkRead(id: string) {
     if (!token) return;
     setBusyId(id);
     setActionError("");
     try {
+      // The provider updates its shared state locally and bumps `version`,
+      // which re-renders the default view from context and refetches
+      // filtered views. No extra reload is needed here.
       await markNotificationRead(id);
-      await load();
     } catch (err) {
       setActionError(
         (err as ApiError).message || "Failed to mark notification as read.",
@@ -109,7 +162,6 @@ export default function NotificationsPage() {
     try {
       await markAllNotificationsRead();
       setPage(1);
-      await load();
     } catch (err) {
       setActionError(
         (err as ApiError).message || "Failed to mark all notifications as read.",

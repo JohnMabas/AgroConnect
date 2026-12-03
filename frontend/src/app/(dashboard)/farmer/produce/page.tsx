@@ -96,11 +96,12 @@ function ProduceCard({ listing, busy, onAction }: ProduceCardProps) {
         <div className="h-36 w-full shrink-0 overflow-hidden rounded-t-2xl sm:h-auto sm:w-28 sm:rounded-l-2xl sm:rounded-tr-none">
           {primary ? (
             <ListingImage
-              src={primary.image_url}
+              src={primary.secure_url ?? primary.image_url}
               alt={listing.title}
               className="h-full w-full object-cover"
               loading="lazy"
               sizes="(min-width: 640px) 112px, 100vw"
+              variant="thumbnail"
             />
           ) : (
             <div

@@ -351,10 +351,12 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
                 <div className="aspect-[4/3] overflow-hidden rounded-xl bg-soft-bg">
                   {currentImage ? (
                     <ListingImage
-                      src={currentImage.image_url}
+                      src={currentImage.secure_url ?? currentImage.image_url}
                       alt={listing.title}
                       className="h-full w-full object-cover"
                       sizes="(min-width: 768px) 50vw, 100vw"
+                      variant="detail"
+                      priority
                     />
                   ) : (
                     <div
@@ -382,10 +384,11 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
                           }`}
                         >
                           <ListingImage
-                            src={img.image_url}
+                            src={img.secure_url ?? img.image_url}
                             alt=""
                             className="h-full w-full object-cover"
                             sizes="64px"
+                            variant="thumbnail"
                           />
                         </button>
                       </li>

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { authApi, type SafeUser, type ApiError } from "@/lib/api";
+import { type SafeUser } from "@/lib/api";
+import { loadSession, signOut } from "@/lib/session";
 import { Logo } from "@/components/logo";
 
 export default function AccountPage() {
@@ -14,45 +15,37 @@ export default function AccountPage() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function fetchUser() {
-      const token = sessionStorage.getItem("access_token");
-      if (!token) {
-        router.replace("/login");
-        return;
-      }
       try {
-        const res = await authApi.me(token);
-        setUser(res.data.user);
-      } catch (err) {
-        const apiErr = err as ApiError;
-        if (apiErr.status === 401) {
-          // Try to refresh the session using the HttpOnly cookie.
-          try {
-            const refreshRes = await authApi.refresh();
-            sessionStorage.setItem("access_token", refreshRes.data.access_token);
-            setUser(refreshRes.data.user);
-          } catch {
-            sessionStorage.removeItem("access_token");
-            router.replace("/login");
-          }
-        } else {
-          setError(apiErr.message);
+        // loadSession shares any in-flight /auth/me request with other
+        // views and already retries once through the refresh cookie on 401.
+        const session = await loadSession();
+        if (cancelled) return;
+        if (!session) {
+          router.replace("/login");
+          return;
         }
+        setUser(session.user);
+      } catch (err) {
+        if (cancelled) return;
+        setError(
+          err instanceof Error ? err.message : "Failed to load your account.",
+        );
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     void fetchUser();
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   async function handleLogout() {
     setLoggingOut(true);
-    try {
-      await authApi.logout();
-    } catch {
-      // Best-effort
-    }
-    sessionStorage.removeItem("access_token");
+    await signOut();
     router.push("/login");
   }
 

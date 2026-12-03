@@ -47,10 +47,11 @@ export function ListingCard({ listing, busy, onAction }: ListingCardProps) {
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-fresh-green/10">
             {primary ? (
               <ListingImage
-                src={primary.image_url}
+                src={primary.secure_url ?? primary.image_url}
                 alt={listing.title}
                 className="h-full w-full object-cover"
                 sizes="64px"
+                variant="thumbnail"
               />
             ) : (
               <span

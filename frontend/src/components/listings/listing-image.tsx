@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { createElement, useState } from "react";
+import { cardImageUrl, detailImageUrl, isCloudinaryUrl } from "@/lib/cloudinary";
 
 const OPTIMIZABLE_HOSTS = new Set([
   "res.cloudinary.com",
@@ -24,6 +25,9 @@ function isOptimizableImageUrl(src: string): boolean {
   }
 }
 
+/** Presentation context drives the transform width and crop behaviour. */
+export type ListingImageVariant = "card" | "detail" | "thumbnail";
+
 interface ListingImageProps {
   src: string | undefined;
   alt: string;
@@ -32,6 +36,21 @@ interface ListingImageProps {
   placeholder?: string;
   sizes?: string;
   priority?: boolean;
+  /** Controls Cloudinary transformation width. Defaults to "card" (640 w). */
+  variant?: ListingImageVariant;
+}
+
+function transformSrc(src: string, variant: ListingImageVariant): string {
+  if (!isCloudinaryUrl(src)) return src;
+  switch (variant) {
+    case "detail":
+      return detailImageUrl(src) ?? src;
+    case "thumbnail":
+      return cardImageUrl(src) ?? src; // 640 w is fine for 64 px thumbnails too
+    case "card":
+    default:
+      return cardImageUrl(src) ?? src;
+  }
 }
 
 export function ListingImage({
@@ -40,8 +59,9 @@ export function ListingImage({
   className,
   loading,
   placeholder = "🌾",
-  sizes = "100vw",
+  sizes = "(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw",
   priority,
+  variant = "card",
 }: ListingImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -57,9 +77,11 @@ export function ListingImage({
     );
   }
 
-  if (!isOptimizableImageUrl(src)) {
+  const resolved = transformSrc(src, variant);
+
+  if (!isOptimizableImageUrl(resolved)) {
     return createElement("img", {
-      src,
+      src: resolved,
       alt,
       className,
       loading,
@@ -69,10 +91,10 @@ export function ListingImage({
 
   return (
     <Image
-      src={src}
+      src={resolved}
       alt={alt}
-      width={800}
-      height={600}
+      width={variant === "detail" ? 1200 : variant === "thumbnail" ? 320 : 640}
+      height={variant === "detail" ? 900 : variant === "thumbnail" ? 240 : 480}
       sizes={sizes}
       className={className}
       loading={loading}

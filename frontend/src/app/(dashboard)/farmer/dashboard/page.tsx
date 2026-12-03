@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
-import { listingsApi, farmerApi } from "@/lib/api";
+import { listingsApi, farmerApi, type ListingStatsData } from "@/lib/api";
 import { mapNotificationActionUrl } from "@/lib/messaging";
 import { useNotifications } from "@/components/notifications/notification-provider";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -21,11 +21,16 @@ interface FarmerProfileData {
   verification_status: string;
 }
 
-interface DashboardStats {
-  activeListings: number | null;
-  availableQty: number | null;
-  reservedQty: number | null;
-  soldQty: number | null;
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toLocaleString()}`;
+  }
 }
 
 function ComingSoonCard({ title, description }: { title: string; description: string }) {
@@ -42,15 +47,13 @@ function ComingSoonCard({ title, description }: { title: string; description: st
 
 export default function FarmerDashboardPage() {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth("farmer");
-  const { recentNotifications } = useNotifications();
+  const { recentNotifications: recent } = useNotifications();
+  // The shared provider fetches a full page (10) to seed the notifications
+  // page; the dashboard card shows only the latest five.
+  const recentNotifications = recent ? recent.slice(0, 5) : null;
 
   const [farmerProfile, setFarmerProfile] = useState<FarmerProfileData | null | "not_found">(null);
-  const [stats, setStats] = useState<DashboardStats>({
-    activeListings: null,
-    availableQty: null,
-    reservedQty: null,
-    soldQty: null,
-  });
+  const [stats, setStats] = useState<ListingStatsData | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
@@ -64,16 +67,7 @@ export default function FarmerDashboardPage() {
         ]);
 
         if (statsRes.status === "fulfilled") {
-          const { active_listings, available_quantity, reserved_quantity, sold_quantity } =
-            statsRes.value.data.stats;
-          setStats({
-            activeListings: active_listings,
-            availableQty: available_quantity,
-            reservedQty: reserved_quantity,
-            soldQty: sold_quantity,
-          });
-        } else {
-          setStats({ activeListings: 0, availableQty: 0, reservedQty: 0, soldQty: 0 });
+          setStats(statsRes.value.data.stats);
         }
 
         // Process farmer profile
@@ -131,7 +125,7 @@ export default function FarmerDashboardPage() {
     },
     {
       label: "First listing created",
-      done: (stats.activeListings ?? 0) > 0,
+      done: (stats?.active_listings ?? 0) > 0,
     },
   ];
 
@@ -165,11 +159,38 @@ export default function FarmerDashboardPage() {
 
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Active listings" value={stats.activeListings} accentColor="text-agro-green" />
-        <StatCard label="Available qty" value={stats.availableQty} accentColor="text-fresh-green" />
-        <StatCard label="Reserved qty" value={stats.reservedQty} accentColor="text-harvest-gold" />
-        <StatCard label="Sold qty" value={stats.soldQty} accentColor="text-deep-navy" />
+        <StatCard label="Active listings" value={stats?.active_listings ?? null} accentColor="text-agro-green" />
+        <StatCard label="Available qty" value={stats?.available_quantity ?? null} accentColor="text-fresh-green" />
+        <StatCard label="Reserved qty" value={stats?.reserved_quantity ?? null} accentColor="text-harvest-gold" />
+        <StatCard label="Sold qty" value={stats?.sold_quantity ?? null} accentColor="text-deep-navy" />
       </div>
+
+      {/* Order stats */}
+      {stats && (stats.pending_payment_orders > 0 || stats.active_orders > 0 || stats.completed_orders > 0) && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatCard label="Pending payment" value={stats.pending_payment_orders} accentColor="text-harvest-gold" />
+          <StatCard label="Active orders" value={stats.active_orders} accentColor="text-deep-navy" />
+          <StatCard label="Completed orders" value={stats.completed_orders} accentColor="text-agro-green" />
+        </div>
+      )}
+
+      {/* Earnings */}
+      {stats && stats.earnings.length > 0 && (
+        <div className="rounded-2xl border border-deep-navy/8 bg-white p-5 shadow-sm">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">
+            Earnings from completed orders
+          </p>
+          <div className="flex flex-wrap gap-4">
+            {stats.earnings.map((entry) => (
+              <div key={entry.currency}>
+                <p className="font-heading text-2xl font-extrabold text-agro-green">
+                  {formatMoney(entry.amount, entry.currency)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Profile completion */}
       <ProfileCompletion items={completionItems} />
@@ -183,6 +204,8 @@ export default function FarmerDashboardPage() {
           {[
             { href: "/farmer/listings/create", label: "Add Produce", color: "bg-agro-green/10 text-agro-green border-agro-green/20" },
             { href: "/farmer/listings", label: "My Listings", color: "bg-deep-navy/5 text-deep-navy border-deep-navy/15" },
+            { href: "/offers", label: "Offers", color: "bg-harvest-gold/10 text-amber-700 border-harvest-gold/20" },
+            { href: "/orders", label: "Orders", color: "bg-deep-navy/8 text-deep-navy border-deep-navy/15" },
             { href: "/farmer/profile", label: "My Farm Profile", color: "bg-harvest-gold/10 text-amber-700 border-harvest-gold/20" },
             { href: "/cooperatives/membership", label: "Cooperatives", color: "bg-fresh-green/15 text-agro-green border-fresh-green/25" },
             { href: "/messages", label: "Messages", color: "bg-agro-green/10 text-agro-green border-agro-green/20" },
@@ -218,35 +241,14 @@ export default function FarmerDashboardPage() {
         </div>
       </section>
 
-      {/* Buyer Demand section */}
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-deep-navy/50">Buyer Demand</h2>
-          <Link href="/farmer/buyer-requests" className="text-xs font-semibold text-agro-green hover:underline">Discover requests →</Link>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            { href: "/farmer/buyer-requests", title: "Discover Requests", desc: "Find buyers looking for your produce and respond with offers.", color: "border-agro-green/20 bg-agro-green/5" },
-            { href: "/buyer-requests", title: "Public Demand Board", desc: "Browse all open buyer requests across the marketplace.", color: "border-deep-navy/10 bg-white" },
-            { href: "/marketplace", title: "Browse Marketplace", desc: "See all published listings and understand current pricing.", color: "border-harvest-gold/20 bg-harvest-gold/5" },
-          ].map(({ href, title, desc, color }) => (
-            <Link key={href} href={href} className={`flex flex-col rounded-2xl border p-5 shadow-sm transition-shadow hover:shadow-md ${color}`}>
-              <p className="font-heading text-sm font-bold text-deep-navy">{title}</p>
-              <p className="mt-1 text-xs leading-5 text-deep-navy/55">{desc}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
-
       {/* Coming soon features */}
       <section>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">
           Coming soon
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <ComingSoonCard title="Offers" description="Manage buyer offers on your listings." />
-          <ComingSoonCard title="Orders" description="Track orders from accepted offers through to delivery." />
-          <ComingSoonCard title="Market Insights" description="View aggregated market price trends and analytics." />
+          <ComingSoonCard title="Market Insights" description="View aggregated market price trends and analytics for your produce." />
+          <ComingSoonCard title="Analytics" description="Detailed sales performance, seasonal trends and earnings reports." />
         </div>
       </section>
 

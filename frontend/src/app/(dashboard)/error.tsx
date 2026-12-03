@@ -1,11 +1,19 @@
 "use client";
 
+import { useEffect } from "react";
+
 export default function DashboardError({
-  retry,
+  error,
+  reset,
 }: {
-  error: unknown;
-  retry: () => void;
+  error: Error & { digest?: string };
+  reset: () => void;
 }) {
+  useEffect(() => {
+    // Surface the failure for diagnostics without crashing the dashboard.
+    console.error("Dashboard error boundary:", error);
+  }, [error]);
+
   return (
     <div
       role="alert"
@@ -19,7 +27,7 @@ export default function DashboardError({
       </p>
       <button
         type="button"
-        onClick={() => retry()}
+        onClick={() => reset()}
         className="mt-5 inline-flex items-center justify-center rounded-full bg-agro-green px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-deep-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-green/40 focus-visible:ring-offset-2"
       >
         Try again
