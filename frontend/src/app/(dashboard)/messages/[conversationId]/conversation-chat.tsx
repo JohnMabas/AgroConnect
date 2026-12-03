@@ -36,6 +36,156 @@ import { MessageList } from "@/components/messaging/message-list";
 import { ParticipantAvatar } from "@/components/messaging/participant-avatar";
 import { PageHeader } from "@/components/dashboard/page-header";
 
+// ─── CallHistoryPanel ─────────────────────────────────────────────────────────
+
+function CallPhoneIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.11-.21 11.36 11.36 0 003.56.71 1 1 0 011 1V21a1 1 0 01-1 1A17 17 0 013 5a1 1 0 011-1h3.5a1 1 0 011 1 11.36 11.36 0 00.71 3.56 1 1 0 01-.21 1.11z" />
+    </svg>
+  );
+}
+
+function CallVideoIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M15 10l4.553-2.07A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.894L15 14" />
+      <rect x={3} y={6} width={12} height={12} rx={2} />
+    </svg>
+  );
+}
+
+function ArrowUpRightIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden="true">
+      <path fillRule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clipRule="evenodd" />
+    </svg>
+  );
+}
+
+function ArrowDownLeftIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden="true">
+      <path fillRule="evenodd" d="M14.78 5.22a.75.75 0 00-1.06 0l-7.22 7.22V6.75a.75.75 0 00-1.5 0v7.5c0 .414.336.75.75.75h7.5a.75.75 0 000-1.5H7.56l7.22-7.22a.75.75 0 000-1.06z" clipRule="evenodd" />
+    </svg>
+  );
+}
+
+interface CallHistoryPanelProps {
+  calls: CallData[];
+  callsLoading: boolean;
+  currentUserId: string;
+}
+
+function CallHistoryPanel({ calls, callsLoading, currentUserId }: CallHistoryPanelProps) {
+  const [showAll, setShowAll] = useState(false);
+
+  if (callsLoading && calls.length === 0) {
+    return (
+      <div className="border-t border-deep-navy/8 px-4 py-3 sm:px-5">
+        <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-deep-navy/50">Call History</h3>
+        <p className="text-xs text-deep-navy/40">Loading…</p>
+      </div>
+    );
+  }
+
+  if (calls.length === 0) return null;
+
+  const visible = showAll ? calls : calls.slice(0, 5);
+
+  function getStatusInfo(call: CallData): { label: string; colorClass: string } {
+    switch (call.status) {
+      case "missed":
+        return { label: "Missed", colorClass: "bg-amber-100 text-amber-800" };
+      case "rejected":
+        return { label: "Declined", colorClass: "bg-deep-navy/10 text-deep-navy/60" };
+      case "cancelled":
+        return { label: "Cancelled", colorClass: "bg-deep-navy/10 text-deep-navy/60" };
+      case "failed":
+        return { label: "Failed", colorClass: "bg-red-100 text-red-700" };
+      case "ended":
+        return { label: "Ended", colorClass: "bg-fresh-green/15 text-agro-green" };
+      default:
+        return { label: call.status, colorClass: "bg-deep-navy/10 text-deep-navy/60" };
+    }
+  }
+
+  return (
+    <div className="border-t border-deep-navy/8 px-4 py-3 sm:px-5">
+      <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-deep-navy/50">Call History</h3>
+      <div className="space-y-1">
+        {visible.map((call) => {
+          const outgoing = call.caller_user_id === currentUserId;
+          const { label, colorClass } = getStatusInfo(call);
+          const isMissed = call.status === "missed" || call.status === "rejected";
+
+          return (
+            <div
+              key={call.id}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2 ${isMissed ? "bg-amber-50" : "bg-soft-bg/60"}`}
+            >
+              {/* Direction icon */}
+              <div className={`shrink-0 ${outgoing ? "text-agro-green" : isMissed ? "text-amber-600" : "text-deep-navy/50"}`}>
+                {outgoing ? (
+                  <ArrowUpRightIcon className="h-4 w-4" />
+                ) : (
+                  <ArrowDownLeftIcon className="h-4 w-4" />
+                )}
+              </div>
+
+              {/* Call type icon */}
+              <div className="shrink-0 text-deep-navy/40">
+                {call.call_type === "video" ? (
+                  <CallVideoIcon className="h-4 w-4" />
+                ) : (
+                  <CallPhoneIcon className="h-4 w-4" />
+                )}
+              </div>
+
+              {/* Info */}
+              <div className="min-w-0 flex-1">
+                <p className={`truncate text-xs font-semibold ${isMissed ? "text-amber-900" : "text-deep-navy"}`}>
+                  {outgoing ? "Outgoing" : "Incoming"} {call.call_type === "video" ? "video" : "audio"} call
+                </p>
+                <p className="text-[11px] text-deep-navy/45">
+                  {new Date(call.initiated_at).toLocaleString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </p>
+              </div>
+
+              {/* Status badge */}
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${colorClass}`}>
+                {label}
+              </span>
+
+              {/* Duration */}
+              {call.duration_seconds ? (
+                <span className="shrink-0 text-[11px] font-semibold text-agro-green">
+                  {formatCallDuration(call.duration_seconds)}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {calls.length > 5 && (
+        <button
+          type="button"
+          onClick={() => setShowAll((prev) => !prev)}
+          className="mt-2 text-[11px] font-semibold text-agro-green hover:underline"
+        >
+          {showAll ? "Show fewer" : `Show all ${calls.length} calls`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface ConversationChatProps {
   conversationId: string;
 }
@@ -553,51 +703,7 @@ export default function ConversationChat({ conversationId }: ConversationChatPro
         </div>
 
         <div className="border-t border-deep-navy/8">
-          <div className="px-4 pt-3 sm:px-5">
-            <details className="rounded-xl border border-deep-navy/8 bg-soft-bg/40 px-3 py-2">
-              <summary className="cursor-pointer text-xs font-semibold text-deep-navy/70">
-                Call history {callsLoading ? "(loading…)" : `(${calls.length})`}
-              </summary>
-              <div className="mt-2 space-y-2 text-xs text-deep-navy/65">
-                {calls.length === 0 && !callsLoading ? (
-                  <p>No calls yet.</p>
-                ) : (
-                  calls.slice(0, 10).map((call) => {
-                    const outgoing = call.caller_user_id === user.id;
-                    const label =
-                      call.status === "missed"
-                        ? "Missed"
-                        : call.status === "rejected"
-                          ? "Declined"
-                          : call.status === "cancelled"
-                            ? "Cancelled"
-                            : call.status === "failed"
-                              ? "Failed"
-                              : call.status === "ended"
-                                ? "Ended"
-                                : call.status;
-                    return (
-                      <div key={call.id} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2">
-                        <div>
-                          <p className="font-medium text-deep-navy">
-                            {outgoing ? "Outgoing" : "Incoming"} {call.call_type} call · {label}
-                          </p>
-                          <p className="text-[11px] text-deep-navy/45">
-                            {new Date(call.initiated_at).toLocaleString()}
-                          </p>
-                        </div>
-                        {call.duration_seconds ? (
-                          <span className="text-[11px] font-semibold text-agro-green">
-                            {formatCallDuration(call.duration_seconds)}
-                          </span>
-                        ) : null}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </details>
-          </div>
+          <CallHistoryPanel calls={calls} callsLoading={callsLoading} currentUserId={user.id} />
           <MessageComposer
             onSendText={handleSendText}
             onSendFiles={handleSendFiles}
