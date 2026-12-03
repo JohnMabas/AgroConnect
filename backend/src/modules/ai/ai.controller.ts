@@ -48,3 +48,13 @@ export const getConfig = (req: Request,res: Response,next: NextFunction) => run(
 export const updateConfig = (req: Request,res: Response,next: NextFunction) => run(req,res,next,() => updateAIConfiguration(auth(req), parse(v.UpdateAIConfigurationSchema, req.body)));
 export const usage = (req: Request,res: Response,next: NextFunction) => run(req,res,next,() => listAIUsage(parse(v.AIUsageQuerySchema, req.query)));
 export const health = (req: Request,res: Response,next: NextFunction) => run(req,res,next,async () => { const [flags, knowledgeCounts, integrity, usage] = await Promise.all([getAIFeatureFlags(), getKnowledgeCounts(), getIntegrityStats(), getAIUsageTotalsSince(new Date(Date.now() - 86_400_000))]); const provider = getAIProvider(); return { provider: provider.name, model: provider.model, provider_configured: provider.configured, feature_flags: flags, knowledge: knowledgeCounts, integrity, usage_last_24_hours: usage, checked_at: new Date() }; });
+
+export const publicChat = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const body = parse(v.SendConversationMessageSchema, req.body);
+    const result = await assistant.publicAnswer({ message: body.message });
+    res.status(200).json({ success: true, data: result });
+  } catch (e) {
+    sendError(e, res, next);
+  }
+};

@@ -48,7 +48,7 @@ import {
   createAdminMarketRouter,
   createMarketRouter,
 } from "./modules/market/market.routes.js";
-import { createAdminAIRouter, createAIRouter } from "./modules/ai/ai.routes.js";
+import { createAdminAIRouter, createAIRouter, createPublicAIRouter } from "./modules/ai/ai.routes.js";
 import { createAdminFarmerProtectionRouter } from "./modules/farmer-protection/farmer-protection.routes.js";
 import { createUssdRouter } from "./modules/telecom/ussd.routes.js";
 import { createVoiceRouter } from "./modules/telecom/voice.routes.js";
@@ -176,6 +176,7 @@ export function createApp(
 
   // Phase 14: information-only AI services. Business-changing operations stay
   // on their established, separately authorised routes.
+  app.use("/api/ai/public", createPublicAIRouter());
   app.use("/api/ai", createAIRouter());
   app.use("/api/admin/ai", createAdminAIRouter());
 
