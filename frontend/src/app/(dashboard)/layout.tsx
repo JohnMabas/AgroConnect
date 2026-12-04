@@ -1,9 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
-import { signOut } from "@/lib/session";
 import { DashboardSessionProvider } from "@/components/dashboard/session-provider";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { MobileNav, HamburgerButton } from "@/components/dashboard/mobile-nav";
@@ -12,6 +10,8 @@ import { CallManagerProvider } from "@/components/messaging/call-manager";
 import { MessageNavIndicator } from "@/components/messaging/message-nav-indicator";
 import { NotificationProvider } from "@/components/notifications/notification-provider";
 import { NotificationNavIndicator } from "@/components/notifications/notification-nav-indicator";
+import { useUserProfile } from "@/hooks/useUserProfile";
+import { UserAvatarDropdown } from "@/components/dashboard/user-avatar-dropdown";
 import type { SafeUser } from "@/lib/api";
 
 const navIcons = {
@@ -506,10 +506,9 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
   const { token, user, loading, error } = useDashboardAuth();
+  const profileImageUrl = useUserProfile(token);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
   const [profileSetupError, setProfileSetupError] = useState("");
 
   useEffect(() => {
@@ -571,7 +570,6 @@ export default function DashboardLayout({
       ),
     },
   ];
-  const displayName = user.display_name ?? user.email ?? user.phone_number ?? "User";
 
   return (
     <DashboardSessionProvider value={sessionValue}>
@@ -614,24 +612,11 @@ export default function DashboardLayout({
             {/* Notifications */}
             <NotificationNavIndicator />
 
-            {/* User display name */}
-            <span className="hidden text-sm font-semibold text-deep-navy/70 sm:block">
-              {displayName}
-            </span>
-
-            {/* Sign out */}
-            <button
-              type="button"
-              onClick={async () => {
-                setLoggingOut(true);
-                await signOut();
-                router.replace("/login");
-              }}
-              disabled={loggingOut}
-              className="inline-flex items-center gap-1.5 rounded-full border border-deep-navy/20 px-4 py-2 text-sm font-semibold text-deep-navy/70 transition-colors hover:border-red-400 hover:text-red-600 disabled:opacity-60"
-            >
-              {loggingOut ? "Signing out…" : "Sign out"}
-            </button>
+            {/* User avatar + profile dropdown (sign out is inside the dropdown) */}
+            <UserAvatarDropdown
+              user={user}
+              profileImageUrl={profileImageUrl}
+            />
           </header>
 
           {/* Page content */}
