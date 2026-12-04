@@ -278,15 +278,15 @@ export default function FarmerRegisterPage() {
 
         {/* Terms */}
         <div>
-          <label htmlFor="terms" className="flex cursor-pointer items-start gap-3">
+          <div className="flex items-start gap-3">
             <input id="terms" type="checkbox" checked={form.terms}
               onChange={(e) => set("terms", e.target.checked)}
               className="mt-1 h-4 w-4 rounded border-deep-navy/30 accent-agro-green" />
-            <span className="text-sm text-deep-navy/70">
+            <label htmlFor="terms" className="cursor-pointer text-sm text-deep-navy/70">
               I agree to AgroConnect&apos;s{" "}
               <span className="font-semibold text-agro-green">terms of service</span> and understand that my account requires verification before I can access all features.
-            </span>
-          </label>
+            </label>
+          </div>
           <FieldError msg={errors.terms} />
         </div>
 
