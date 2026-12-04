@@ -53,6 +53,8 @@ import * as createAdminAuditLogs from "./20261126000001-create-admin-audit-logs.
 import * as addAssistedFarmerFields from "./20261127000001-add-assisted-farmer-fields.js";
 import * as createAgentInvitationsApplicationsAssignments from "./20261128000001-create-agent-invitations-applications-assignments.js";
 import * as addUserContactless from "./20261128000002-add-user-contactless.js";
+import * as createLocationTables from "./20261204100001-create-location-tables.js";
+import * as createLocationDataCoverage from "./20261204200001-create-location-data-coverage.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -250,5 +252,13 @@ export const migrations = [
   {
     name: "20261128000002-add-user-contactless",
     ...addUserContactless,
+  },
+  {
+    name: "20261204100001-create-location-tables",
+    ...createLocationTables,
+  },
+  {
+    name: "20261204200001-create-location-data-coverage",
+    ...createLocationDataCoverage,
   },
 ];
