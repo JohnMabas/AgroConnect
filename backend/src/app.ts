@@ -54,6 +54,7 @@ import { createUssdRouter } from "./modules/telecom/ussd.routes.js";
 import { createVoiceRouter } from "./modules/telecom/voice.routes.js";
 import { createTelecomAdminRouter } from "./modules/telecom/telecom.admin.routes.js";
 import { createLocalizationRouter } from "./modules/localization/localization.routes.js";
+import { createLocationsRouter } from "./modules/locations/locations.routes.js";
 import {
   createAdminPilotRouter,
   createPilotRouter,
@@ -195,6 +196,9 @@ export function createApp(
   app.use("/api/ussd", createUssdRouter());
   app.use("/api/voice", createVoiceRouter());
   app.use("/api/localization", createLocalizationRouter());
+
+  // Phase 14: Location hierarchy — public, cached, read-only.
+  app.use("/api/locations", createLocationsRouter());
   app.use("/api/admin/telecom", createTelecomAdminRouter());
 
   // Phase 18: controlled pilot readiness, participants, feedback and metrics.
