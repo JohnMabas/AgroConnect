@@ -12,6 +12,11 @@ const OVERVIEW_LINKS: Array<{
   description: string;
 }> = [
   {
+    href: "/admin/analytics",
+    label: "Analytics",
+    description: "Platform-wide analytics, charts and downloadable reports.",
+  },
+  {
     href: "/admin/users",
     label: "Users",
     description: "View every account, roles and verification status.",
