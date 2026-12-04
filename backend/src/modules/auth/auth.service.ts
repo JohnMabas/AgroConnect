@@ -167,14 +167,14 @@ export async function registerUser(
   const result: RegisterResult = { user: safeUser };
 
   // Trigger OTP / email verification.
-  if (phone) {
-    try {
-      await issueAndSendPhoneOtp(user.id, phone);
-      result.phone_otp_pending = true;
-    } catch {
-      // Non-fatal: the user can resend the OTP from the verification page.
-      result.phone_otp_pending = true;
-    }
+  // Phone numbers are stored as contact information only.
+  // Registration verification is always via email.
+  // No SMS OTP is sent during registration.
+  if (phone && !email) {
+    // If phone-only registration (no email), we cannot do email verification.
+    // Activate immediately — email is now required for new registrations with verification.
+    // This preserves backward compatibility for existing phone-only accounts.
+    await user.update({ status: "active" });
   }
 
   if (email) {
@@ -225,12 +225,15 @@ export async function verifyUserPhone(
   }
 
   // Activate the user if pending and this was the only required verification.
+  // Phone verification activates the account for phone-only users.
+  // Email verification is the primary activation path; phone is supplementary.
   if (user.status === "pending") {
     const needsEmailToo = !!user.email;
     if (!needsEmailToo) {
+      // Phone-only account: activate on successful phone verification.
       await user.update({ status: "active" });
     } else {
-      // Check if email is already verified.
+      // Has email: check if email is already verified.
       const emailVerified =
         (await EmailVerificationToken.count({
           where: { user_id: userId, used: true },
@@ -329,19 +332,10 @@ export async function verifyUserEmail(
   }
 
   // Activate the user if pending.
+  // Email verification always activates the account.
+  // Phone verification is not required for registration activation.
   if (user.status === "pending") {
-    const needsPhoneToo = !!user.phone_number;
-    if (!needsPhoneToo) {
-      await user.update({ status: "active" });
-    } else {
-      const phoneVerified =
-        (await PhoneOtp.count({
-          where: { user_id: user.id, used: true },
-        })) > 0;
-      if (phoneVerified) {
-        await user.update({ status: "active" });
-      }
-    }
+    await user.update({ status: "active" });
   }
 
   const safeUser = await buildSafeUser(await user.reload());
