@@ -65,6 +65,11 @@ import { ProduceType } from "./produce-type.model.js";
 import { Recommendation } from "./recommendation.model.js";
 import { RefreshToken } from "./refresh-token.model.js";
 import { Role } from "./role.model.js";
+// Phase 14 — Location models
+import { Country } from "./country.model.js";
+import { AdministrativeRegion } from "./administrative-region.model.js";
+import { LocalAdministrativeArea } from "./local-administrative-area.model.js";
+import { LocationDataCoverage } from "./location-data-coverage.model.js";
 import { TelecomSupportRequest } from "./telecom-support-request.model.js";
 import { TelecomWebhookEvent } from "./telecom-webhook-event.model.js";
 import { TransporterProfile } from "./transporter-profile.model.js";
@@ -1705,5 +1710,43 @@ export {
   VerificationHistory,
   VoiceCallEvent,
   VoiceCallSession,
+  // Phase 14 — Location models
+  Country,
+  AdministrativeRegion,
+  LocalAdministrativeArea,
+  LocationDataCoverage,
 };
+
+// ─── Phase 14: Location associations ──────────────────────────────────────────
+
+Country.hasMany(AdministrativeRegion, {
+  foreignKey: "country_id",
+  as: "regions",
+  onDelete: "CASCADE",
+});
+AdministrativeRegion.belongsTo(Country, {
+  foreignKey: "country_id",
+  as: "country",
+});
+
+AdministrativeRegion.hasMany(LocalAdministrativeArea, {
+  foreignKey: "region_id",
+  as: "lgas",
+  onDelete: "CASCADE",
+});
+LocalAdministrativeArea.belongsTo(AdministrativeRegion, {
+  foreignKey: "region_id",
+  as: "region",
+});
+
+Country.hasOne(LocationDataCoverage, {
+  foreignKey: "country_id",
+  as: "coverage",
+  onDelete: "CASCADE",
+});
+LocationDataCoverage.belongsTo(Country, {
+  foreignKey: "country_id",
+  as: "country",
+});
+
 export { sequelize } from "../sequelize.js";
