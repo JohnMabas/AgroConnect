@@ -5,6 +5,11 @@ import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import { profileApi, mediaUrl, type UserProfileData, type ApiError } from "@/lib/api";
 import { SingleImageUpload } from "@/components/uploads/single-image-upload";
 import Link from "next/link";
+import {
+  LocationSelector,
+  EMPTY_LOCATION,
+  type LocationValue,
+} from "@/components/location-selector";
 
 const LANGUAGES = [
   { value: "en", label: "English" },
@@ -43,6 +48,7 @@ export default function ProfilePage() {
   const { token, user, loading, error: authError } = useDashboardAuth();
 
   const [form, setForm] = useState<UserProfileData>(EMPTY_FORM);
+  const [location, setLocation] = useState<LocationValue>(EMPTY_LOCATION);
   const [profileLoading, setProfileLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState("");
@@ -227,39 +233,35 @@ export default function ProfilePage() {
             placeholder="How you appear to others"
           />
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FieldGroup
-              id="country"
-              label="Country"
-              value={form.country ?? ""}
-              onChange={handleChange}
-              placeholder="Nigeria"
-            />
-            <FieldGroup
-              id="state_or_region"
-              label="State / Region"
-              value={form.state_or_region ?? ""}
-              onChange={handleChange}
-              placeholder="Plateau"
+          <div>
+            <LocationSelector
+              value={location}
+              onChange={(loc) => {
+                setLocation(loc);
+                setForm((prev) => ({
+                  ...prev,
+                  country: loc.country_name || prev.country,
+                  state_or_region: loc.region_name || prev.state_or_region,
+                  local_government_area: loc.lga_name || prev.local_government_area,
+                }));
+              }}
+              fields={["country", "region", "lga"]}
+              labels={{
+                country: "Country",
+                region: "State / Region",
+                lga: "Local Government Area",
+              }}
+              defaultToNigeria
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FieldGroup
-              id="local_government_area"
-              label="Local Government Area"
-              value={form.local_government_area ?? ""}
-              onChange={handleChange}
-              placeholder="Jos North"
-            />
-            <FieldGroup
-              id="city_or_community"
-              label="City / Community"
-              value={form.city_or_community ?? ""}
-              onChange={handleChange}
-              placeholder="Angwan Rogo"
-            />
-          </div>
+          <FieldGroup
+            id="city_or_community"
+            label="City / Community"
+            value={form.city_or_community ?? ""}
+            onChange={handleChange}
+            placeholder="Angwan Rogo"
+          />
 
           <div>
             <label

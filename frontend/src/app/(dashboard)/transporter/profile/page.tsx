@@ -6,6 +6,11 @@ import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import { transporterApi, type ApiError } from "@/lib/api";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ProfileCompletion } from "@/components/dashboard/profile-completion";
+import {
+  LocationSelector,
+  EMPTY_LOCATION,
+  type LocationValue,
+} from "@/components/location-selector";
 
 type ApprovalStatus = "pending" | "approved" | "rejected" | "suspended";
 type AvailabilityStatus = "available" | "unavailable" | "suspended";
@@ -107,6 +112,7 @@ export default function TransporterProfilePage() {
 
   const [profile, setProfile] = useState<TransporterProfile | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [operatingLocation, setOperatingLocation] = useState<LocationValue>(EMPTY_LOCATION);
   const [profileLoading, setProfileLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [togglingAvail, setTogglingAvail] = useState(false);
@@ -334,17 +340,18 @@ export default function TransporterProfilePage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="operating_location" className="mb-1.5 block text-sm font-semibold text-deep-navy">
-                  Primary operating location
-                </label>
-                <input
-                  id="operating_location"
-                  name="operating_location"
-                  type="text"
-                  value={form.operating_location}
-                  onChange={handleChange}
-                  placeholder="e.g. Plateau State"
-                  className={INPUT}
+                <LocationSelector
+                  value={operatingLocation}
+                  onChange={(loc) => {
+                    setOperatingLocation(loc);
+                    setForm((f) => ({
+                      ...f,
+                      operating_location: loc.region_name || f.operating_location,
+                    }));
+                  }}
+                  fields={["country", "region"]}
+                  labels={{ region: "Primary operating state" }}
+                  defaultToNigeria
                 />
               </div>
               <div>

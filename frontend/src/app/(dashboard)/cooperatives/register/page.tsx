@@ -4,6 +4,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import { cooperativeApi, type ApiError } from "@/lib/api";
+import {
+  LocationSelector,
+  EMPTY_LOCATION,
+  type LocationValue,
+} from "@/components/location-selector";
 
 type CoopStatus = "pending" | "approved" | "rejected" | "suspended";
 
@@ -21,9 +26,7 @@ interface CoopFormData {
   cooperative_name: string;
   registration_number: string;
   description: string;
-  country: string;
-  state_or_region: string;
-  local_government_area: string;
+  location: LocationValue;
   community: string;
   address: string;
   contact_phone: string;
@@ -34,9 +37,7 @@ const EMPTY_FORM: CoopFormData = {
   cooperative_name: "",
   registration_number: "",
   description: "",
-  country: "",
-  state_or_region: "",
-  local_government_area: "",
+  location: EMPTY_LOCATION,
   community: "",
   address: "",
   contact_phone: "",
@@ -110,9 +111,9 @@ export default function CooperativesRegisterPage() {
         cooperative_name: form.cooperative_name.trim(),
         registration_number: form.registration_number.trim() || undefined,
         description: form.description.trim() || undefined,
-        country: form.country.trim() || undefined,
-        state_or_region: form.state_or_region.trim() || undefined,
-        local_government_area: form.local_government_area.trim() || undefined,
+        country: form.location.country_name || "Nigeria",
+        state_or_region: form.location.region_name || undefined,
+        local_government_area: form.location.lga_name || undefined,
         community: form.community.trim() || undefined,
         address: form.address.trim() || undefined,
         contact_phone: form.contact_phone.trim() || undefined,
@@ -296,13 +297,21 @@ export default function CooperativesRegisterPage() {
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FieldGroup id="country" label="Country" value={form.country} onChange={handleChange} placeholder="Nigeria" error={fieldErrors["country"]} />
-            <FieldGroup id="state_or_region" label="State / Region" value={form.state_or_region} onChange={handleChange} placeholder="Plateau" error={fieldErrors["state_or_region"]} />
+          <div>
+            <LocationSelector
+              value={form.location}
+              onChange={(loc) => setForm((f) => ({ ...f, location: loc }))}
+              fields={["country", "region", "lga"]}
+              labels={{ country: "Country", region: "State / Region", lga: "LGA" }}
+              errors={{
+                region: fieldErrors["state_or_region"],
+                lga: fieldErrors["local_government_area"],
+              }}
+              defaultToNigeria
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FieldGroup id="local_government_area" label="LGA" value={form.local_government_area} onChange={handleChange} placeholder="Jos North" error={fieldErrors["local_government_area"]} />
             <FieldGroup id="community" label="Community" value={form.community} onChange={handleChange} placeholder="Angwan Rogo" error={fieldErrors["community"]} />
           </div>
 
