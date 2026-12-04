@@ -1972,3 +1972,36 @@ through without it. Buyer-request endpoints remain behind `authenticate`.
 - 48 backend integration checks — all pass.
 - 24 unauthenticated-access integration checks — all pass.
 - Production build: 42 routes, no errors.
+
+## Phase 14 — African Expansion, Location Management & Email Verification
+
+**Status:** Complete (December 2026)
+
+### What was added
+
+- **54 African countries** in the country dropdown with ISO 3166-1 codes, calling codes and currencies
+- **Complete Nigerian dataset** — 36 states + FCT and all 774 LGAs (NBS/INEC verified)
+- **Location data coverage tracking** — per-country completeness status; Nigeria is fully selectable, 53 others await dataset import
+- **Searchable cascading dropdowns** — Country → State/Region → LGA with keyboard navigation, loading states and accessibility
+- **International phone input** — 54-country calling-code selector that syncs with the selected country; outputs E.164 format
+- **Email-only registration verification** — phone numbers are contact info only; no SMS OTP sent on registration
+- **Admin → African Location Data Management** — table of all 54 countries with coverage status, filters and Nigeria drill-down
+- **Centralized currency config** — NGN, GHS, ZAR, USD with Paystack support flags
+- **Agricultural measurement units** — 15 units with safe conversion logic
+- **i18n architecture** — English implemented; Hausa, Yoruba, Igbo and Pidgin stubs ready
+
+### Running migrations and seeders
+
+After pulling this branch for the first time:
+
+```bash
+cd backend
+npm run db:migrate   # creates countries, administrative_regions, local_administrative_areas, location_data_coverage
+npm run db:seed      # seeds Nigeria (37 states + 774 LGAs), 54 African countries, coverage records
+```
+
+### Enabling a new country
+
+1. Import first and second-level administrative data via a new seeder using `administrative_regions` and `local_administrative_areas` tables
+2. Update the country's `location_data_coverage` row: set `imported_first_level_count`, `status`, `is_selectable = true`
+3. Restart the backend (or wait for the 1-hour in-process cache to expire)
