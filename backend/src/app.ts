@@ -63,6 +63,10 @@ import {
   type ApiRouterDependencies,
 } from "./routes/index.js";
 import { createAdminRouter } from "./modules/admin/admin.routes.js";
+import {
+  createAdminAnalyticsRouter,
+  createUserAnalyticsRouter,
+} from "./modules/analytics/analytics.routes.js";
 
 export interface AppDependencies {
   checkDatabaseHealth: ApiRouterDependencies["checkDatabaseHealth"];
@@ -200,6 +204,10 @@ export function createApp(
   // Phase 8A: platform administration console (overview, users, transporters,
   // listings, orders, payments and administrative audit trail).
   app.use("/api/admin", createAdminRouter());
+
+  // Phase 13: Advanced analytics, business intelligence and platform reports.
+  app.use("/api/admin/analytics", createAdminAnalyticsRouter());
+  app.use("/api/analytics", createUserAnalyticsRouter());
 
   // Health and other API routes
   app.use(
