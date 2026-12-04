@@ -1,10 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authApi, type ApiError } from "@/lib/api";
 import { storePendingProfile } from "@/lib/pending-profile";
+import {
+  LocationSelector,
+  EMPTY_LOCATION,
+  type LocationValue,
+} from "@/components/location-selector";
+import {
+  PhoneInput,
+  EMPTY_PHONE,
+  toE164,
+  type PhoneInputValue,
+} from "@/components/phone-input";
 
 const VEHICLE_TYPES = [
   "Motorcycle",
@@ -17,25 +28,16 @@ const VEHICLE_TYPES = [
   "Other",
 ];
 
-const NIGERIAN_STATES = [
-  "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa",
-  "Benue", "Borno", "Cross River", "Delta", "Ebonyi", "Edo",
-  "Ekiti", "Enugu", "FCT — Abuja", "Gombe", "Imo", "Jigawa",
-  "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara",
-  "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun",
-  "Oyo", "Plateau", "Rivers", "Sokoto", "Taraba", "Yobe", "Zamfara",
-];
-
 interface FormState {
   display_name: string;
-  phone_number: string;
+  phone: PhoneInputValue;
   email: string;
   password: string;
   password_confirm: string;
   business_name: string;
   vehicle_type: string;
   vehicle_registration_number: string;
-  operating_state: string;
+  operating_location: LocationValue;
   additional_states: string;
   capacity_description: string;
   terms: boolean;
@@ -43,14 +45,14 @@ interface FormState {
 
 const INIT: FormState = {
   display_name: "",
-  phone_number: "",
+  phone: EMPTY_PHONE,
   email: "",
   password: "",
   password_confirm: "",
   business_name: "",
   vehicle_type: "",
   vehicle_registration_number: "",
-  operating_state: "",
+  operating_location: EMPTY_LOCATION,
   additional_states: "",
   capacity_description: "",
   terms: false,
@@ -75,6 +77,21 @@ export default function TransporterRegisterPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormState | "global", string>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Map of country_id → iso2 for the phone calling-code sync
+  const [countryIso2, setCountryIso2] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    import("@/lib/locations-api").then(({ locationsApi }) =>
+      locationsApi
+        .listCountries(false)
+        .then((list) => {
+          const map: Record<string, string> = {};
+          for (const c of list) map[c.id] = c.iso2;
+          setCountryIso2(map);
+        })
+        .catch(console.error),
+    );
+  }, []);
 
   function set(field: keyof FormState, value: string | boolean) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -84,14 +101,17 @@ export default function TransporterRegisterPage() {
   function validate() {
     const e: typeof errors = {};
     if (!form.display_name.trim()) e.display_name = "Full name is required.";
-    if (!form.phone_number.trim()) {
-      e.phone_number = "A contact phone number is required for transporters.";
+    if (!toE164(form.phone)) {
+      e.phone = "A contact phone number is required for transporters.";
+    }
+    if (!form.email) {
+      e.email = "Email address is required for account verification.";
     }
     if (!form.business_name.trim()) {
       e.business_name = "Business or transport name is required.";
     }
-    if (!form.operating_state) {
-      e.operating_state = "Select your primary operating state.";
+    if (!form.operating_location.region_id) {
+      e.operating_location = "Select your primary operating state.";
     }
     if (!form.password) e.password = "Password is required.";
     else if (form.password.length < 8) e.password = "Password must be at least 8 characters.";
@@ -107,16 +127,17 @@ export default function TransporterRegisterPage() {
     setSubmitting(true);
     try {
       const coverageAreas = [
-        form.operating_state,
+        form.operating_location.region_name,
         ...form.additional_states
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
       ].filter(Boolean);
 
+      const e164 = toE164(form.phone);
       const result = await authApi.register({
         display_name: form.display_name.trim() || undefined,
-        phone_number: form.phone_number || undefined,
+        phone_number: e164 ?? undefined,
         email: form.email || undefined,
         password: form.password,
         password_confirm: form.password_confirm,
@@ -125,21 +146,22 @@ export default function TransporterRegisterPage() {
 
       storePendingProfile("transporter", {
         business_name: form.business_name.trim(),
-        contact_phone: form.phone_number.trim(),
-        operating_location: form.operating_state,
+        contact_phone: e164 ?? "",
+        operating_location: form.operating_location.region_name,
         coverage_areas: coverageAreas,
         vehicle_type: form.vehicle_type || undefined,
         vehicle_registration_number:
           form.vehicle_registration_number.trim() || undefined,
       });
 
-      const { user, phone_otp_pending, email_verification_pending } = result.data;
-      if (phone_otp_pending) router.push(`/verify-phone?user_id=${user.id}`);
-      else if (email_verification_pending)
+      const { user, email_verification_pending } = result.data;
+      if (email_verification_pending) {
         router.push(
           `/verify-email?user_id=${user.id}&email=${encodeURIComponent(user.email ?? "")}`,
         );
-      else router.push("/login?registered=1");
+      } else {
+        router.push("/login?registered=1");
+      }
     } catch (err) {
       const ae = err as ApiError;
       if (ae.errors?.length) {
@@ -190,16 +212,16 @@ export default function TransporterRegisterPage() {
 
         <fieldset>
           <legend className="mb-2 text-sm font-semibold text-deep-navy">
-            Contact <span className="font-normal text-deep-navy/55">— phone, email, or both</span>
+            Contact <span className="font-normal text-deep-navy/55">— email required for verification; phone required for transporters</span>
           </legend>
           <div className="space-y-3">
-            <div>
-              <label htmlFor="phone_number" className="mb-1 block text-xs font-medium text-deep-navy/70">Phone number</label>
-              <input id="phone_number" type="tel" autoComplete="tel"
-                value={form.phone_number} onChange={(e) => set("phone_number", e.target.value)}
-                placeholder="+2348031234567" className={inputCls(errors.phone_number)} />
-              <FieldError msg={errors.phone_number} />
-            </div>
+            <PhoneInput
+              value={form.phone}
+              onChange={(p) => setForm((f) => ({ ...f, phone: p }))}
+              countryIso2={form.operating_location.country_id ? countryIso2[form.operating_location.country_id] ?? "NG" : "NG"}
+              error={errors.phone}
+              required
+            />
             <div>
               <label htmlFor="email" className="mb-1 block text-xs font-medium text-deep-navy/70">Email address</label>
               <input id="email" type="email" autoComplete="email"
@@ -221,14 +243,27 @@ export default function TransporterRegisterPage() {
             </select>
           </div>
           <div>
-            <label htmlFor="operating_state" className="mb-1.5 block text-sm font-semibold text-deep-navy">Primary operating state</label>
-            <select id="operating_state" value={form.operating_state}
-              onChange={(e) => set("operating_state", e.target.value)}
-              className={[inputCls(), "appearance-none"].join(" ")}>
-              <option value="">Select state</option>
-              {NIGERIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            <label htmlFor="vehicle_registration_number" className="mb-1.5 block text-sm font-semibold text-deep-navy">Vehicle registration</label>
+            <input id="vehicle_registration_number" type="text"
+              value={form.vehicle_registration_number}
+              onChange={(e) => set("vehicle_registration_number", e.target.value)}
+              placeholder="e.g. ABC 123 XY" className={inputCls()} />
           </div>
+        </div>
+
+        <div>
+          <p className="mb-2 text-sm font-semibold text-deep-navy">
+            Primary operating state <span className="text-red-500">*</span>
+          </p>
+          <LocationSelector
+            value={form.operating_location}
+            onChange={(loc) => setForm((f) => ({ ...f, operating_location: loc }))}
+            fields={["country", "region"]}
+            labels={{ country: "Country", region: "State" }}
+            errors={{ region: errors.operating_location }}
+            required={{ region: true }}
+            defaultToNigeria
+          />
         </div>
 
         <div>

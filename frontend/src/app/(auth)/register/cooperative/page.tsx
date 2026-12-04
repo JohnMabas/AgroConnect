@@ -93,9 +93,8 @@ export default function CooperativeRegisterPage() {
   function validateAdmin() {
     const e: ErrMap = {};
     if (!form.admin.display_name.trim()) e["admin.display_name"] = "Full name is required.";
-    if (!form.admin.phone_number && !form.admin.email) {
-      e["admin.phone_number"] = "Provide at least a phone number or email.";
-      e["admin.email"] = "Provide at least a phone number or email.";
+    if (!form.admin.email) {
+      e["admin.email"] = "Email address is required for account verification.";
     }
     if (!form.admin.password) e["admin.password"] = "Password is required.";
     else if (form.admin.password.length < 8) e["admin.password"] = "Minimum 8 characters.";
@@ -134,17 +133,13 @@ export default function CooperativeRegisterPage() {
 
       storePendingProfile("cooperative", { ...form.coop });
 
-      // 2. If verification is required, we can't create the coop yet.
-      // We'll direct to verification first.
-      if (regResult.data.phone_otp_pending || regResult.data.email_verification_pending) {
+      // 2. If verification is required, direct to email verification.
+      // Registration verification is email-only — phone OTP is never sent.
+      if (regResult.data.email_verification_pending) {
         const userId = user.id;
-        if (regResult.data.phone_otp_pending) {
-          router.push(`/verify-phone?user_id=${userId}&next=cooperative`);
-        } else {
-          router.push(
-            `/verify-email?user_id=${userId}&email=${encodeURIComponent(user.email ?? "")}&next=cooperative`,
-          );
-        }
+        router.push(
+          `/verify-email?user_id=${userId}&email=${encodeURIComponent(user.email ?? "")}&next=cooperative`,
+        );
         return;
       }
 
@@ -371,7 +366,7 @@ export default function CooperativeRegisterPage() {
 
         <fieldset>
           <legend className="mb-2 text-sm font-semibold text-deep-navy">
-            Contact <span className="font-normal text-deep-navy/55">— phone, email, or both</span>
+            Contact <span className="font-normal text-deep-navy/55">— email required, phone optional</span>
           </legend>
           <div className="space-y-3">
             <div>

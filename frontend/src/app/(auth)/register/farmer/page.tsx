@@ -1,10 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authApi, type ApiError } from "@/lib/api";
 import { storePendingProfile } from "@/lib/pending-profile";
+import {
+  LocationSelector,
+  EMPTY_LOCATION,
+  type LocationValue,
+} from "@/components/location-selector";
+import {
+  PhoneInput,
+  EMPTY_PHONE,
+  toE164,
+  type PhoneInputValue,
+} from "@/components/phone-input";
 
 const FARMING_CATEGORIES = [
   "Cereals & Grains",
@@ -21,12 +32,11 @@ const FARMING_CATEGORIES = [
 
 interface FormState {
   display_name: string;
-  phone_number: string;
+  phone: PhoneInputValue;
   email: string;
   password: string;
   password_confirm: string;
-  state_or_region: string;
-  local_government_area: string;
+  location: LocationValue;
   community: string;
   farming_category: string;
   terms: boolean;
@@ -34,12 +44,11 @@ interface FormState {
 
 const INIT: FormState = {
   display_name: "",
-  phone_number: "",
+  phone: EMPTY_PHONE,
   email: "",
   password: "",
   password_confirm: "",
-  state_or_region: "",
-  local_government_area: "",
+  location: EMPTY_LOCATION,
   community: "",
   farming_category: "",
   terms: false,
@@ -67,6 +76,21 @@ export default function FarmerRegisterPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormState | "global", string>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Map of country_id → iso2 for the phone calling-code sync
+  const [countryIso2, setCountryIso2] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    import("@/lib/locations-api").then(({ locationsApi }) =>
+      locationsApi
+        .listCountries(false)
+        .then((list) => {
+          const map: Record<string, string> = {};
+          for (const c of list) map[c.id] = c.iso2;
+          setCountryIso2(map);
+        })
+        .catch(console.error),
+    );
+  }, []);
 
   function set(field: keyof FormState, value: string | boolean) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -76,9 +100,8 @@ export default function FarmerRegisterPage() {
   function validate(): boolean {
     const e: typeof errors = {};
     if (!form.display_name.trim()) e.display_name = "Full name is required.";
-    if (!form.phone_number && !form.email) {
-      e.phone_number = "Provide at least a phone number or email.";
-      e.email = "Provide at least a phone number or email.";
+    if (!form.email) {
+      e.email = "Email address is required for account verification.";
     }
     if (!form.password) e.password = "Password is required.";
     else if (form.password.length < 8) e.password = "Password must be at least 8 characters.";
@@ -93,9 +116,10 @@ export default function FarmerRegisterPage() {
     if (!validate()) return;
     setSubmitting(true);
     try {
+      const e164 = toE164(form.phone);
       const result = await authApi.register({
         display_name: form.display_name.trim() || undefined,
-        phone_number: form.phone_number || undefined,
+        phone_number: e164 ?? undefined,
         email: form.email || undefined,
         password: form.password,
         password_confirm: form.password_confirm,
@@ -105,8 +129,8 @@ export default function FarmerRegisterPage() {
       storePendingProfile("farmer", {
         farm_location: [
           form.community,
-          form.local_government_area,
-          form.state_or_region,
+          form.location.lga_name,
+          form.location.region_name,
         ]
           .filter(Boolean)
           .join(", "),
@@ -115,10 +139,8 @@ export default function FarmerRegisterPage() {
           : [],
       });
 
-      const { user, phone_otp_pending, email_verification_pending } = result.data;
-      if (phone_otp_pending) {
-        router.push(`/verify-phone?user_id=${user.id}`);
-      } else if (email_verification_pending) {
+      const { user, email_verification_pending } = result.data;
+      if (email_verification_pending) {
         router.push(
           `/verify-email?user_id=${user.id}&email=${encodeURIComponent(user.email ?? "")}`,
         );
@@ -177,16 +199,15 @@ export default function FarmerRegisterPage() {
         {/* Contact */}
         <fieldset>
           <legend className="mb-2 text-sm font-semibold text-deep-navy">
-            Contact <span className="font-normal text-deep-navy/55">— phone, email, or both</span>
+            Contact <span className="font-normal text-deep-navy/55">— email required for verification; phone optional</span>
           </legend>
           <div className="space-y-3">
-            <div>
-              <label htmlFor="phone_number" className="mb-1 block text-xs font-medium text-deep-navy/70">Phone number</label>
-              <input id="phone_number" name="phone_number" type="tel" autoComplete="tel"
-                value={form.phone_number} onChange={(e) => set("phone_number", e.target.value)}
-                placeholder="+2348031234567" className={inputCls(errors.phone_number)} />
-              <FieldError msg={errors.phone_number} />
-            </div>
+            <PhoneInput
+              value={form.phone}
+              onChange={(p) => setForm((f) => ({ ...f, phone: p }))}
+              countryIso2={form.location.country_id ? countryIso2[form.location.country_id] ?? "NG" : "NG"}
+              error={errors.phone}
+            />
             <div>
               <label htmlFor="email" className="mb-1 block text-xs font-medium text-deep-navy/70">Email address</label>
               <input id="email" name="email" type="email" autoComplete="email"
@@ -198,19 +219,15 @@ export default function FarmerRegisterPage() {
         </fieldset>
 
         {/* Location */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="state_or_region" className="mb-1.5 block text-sm font-semibold text-deep-navy">State / Region</label>
-            <input id="state_or_region" name="state_or_region" type="text"
-              value={form.state_or_region} onChange={(e) => set("state_or_region", e.target.value)}
-              placeholder="Plateau State" className={inputCls()} />
-          </div>
-          <div>
-            <label htmlFor="lga" className="mb-1.5 block text-sm font-semibold text-deep-navy">LGA</label>
-            <input id="lga" name="lga" type="text"
-              value={form.local_government_area} onChange={(e) => set("local_government_area", e.target.value)}
-              placeholder="Jos North" className={inputCls()} />
-          </div>
+        <div>
+          <p className="mb-2 text-sm font-semibold text-deep-navy">Your location</p>
+          <LocationSelector
+            value={form.location}
+            onChange={(loc) => setForm((f) => ({ ...f, location: loc }))}
+            fields={["country", "region", "lga"]}
+            labels={{ country: "Country", region: "State / Region", lga: "Local Government Area" }}
+            defaultToNigeria
+          />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
