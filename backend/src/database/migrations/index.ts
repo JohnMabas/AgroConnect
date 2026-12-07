@@ -55,6 +55,8 @@ import * as createAgentInvitationsApplicationsAssignments from "./20261128000001
 import * as addUserContactless from "./20261128000002-add-user-contactless.js";
 import * as createLocationTables from "./20261204100001-create-location-tables.js";
 import * as createLocationDataCoverage from "./20261204200001-create-location-data-coverage.js";
+import * as upgradeCooperativeProfiles from "./20261205000001-upgrade-cooperative-profiles.js";
+import * as createCooperativeReviewHistory from "./20261205000002-create-cooperative-review-history.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -260,5 +262,13 @@ export const migrations = [
   {
     name: "20261204200001-create-location-data-coverage",
     ...createLocationDataCoverage,
+  },
+  {
+    name: "20261205000001-upgrade-cooperative-profiles",
+    ...upgradeCooperativeProfiles,
+  },
+  {
+    name: "20261205000002-create-cooperative-review-history",
+    ...createCooperativeReviewHistory,
   },
 ];
