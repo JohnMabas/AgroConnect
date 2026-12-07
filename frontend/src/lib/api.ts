@@ -597,6 +597,80 @@ export const cooperativeApi = {
       body: JSON.stringify({ notes }),
       headers: { Authorization: `Bearer ${token}` },
     }),
+  adminRequestMoreInfo: (token: string, id: string, requestText: string) =>
+    request(`/cooperatives/admin/${id}/request-info`, {
+      method: "PATCH",
+      body: JSON.stringify({ request: requestText }),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  adminReactivate: (token: string, id: string, reason: string) =>
+    request(`/cooperatives/admin/${id}/reactivate`, {
+      method: "PATCH",
+      body: JSON.stringify({ reason }),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  adminMarkUnderReview: (token: string, id: string, notes?: string) =>
+    request(`/cooperatives/admin/${id}/under-review`, {
+      method: "PATCH",
+      body: JSON.stringify(notes ? { notes } : {}),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  adminListWithFilters: (
+    token: string,
+    params: {
+      status?: string;
+      search?: string;
+      state?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set("status", params.status);
+    if (params.search) q.set("search", params.search);
+    if (params.state) q.set("state", params.state);
+    if (params.page !== undefined) q.set("page", String(params.page));
+    if (params.limit !== undefined) q.set("limit", String(params.limit));
+    const suffix = q.toString();
+    return request(`/cooperatives/admin/review${suffix ? `?${suffix}` : ""}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+  update: (token: string, id: string, data: object) =>
+    request(`/cooperatives/me/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  resubmit: (token: string) =>
+    request("/cooperatives/me/resubmit", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  getHistory: (token: string, coopId: string) =>
+    request(`/cooperatives/${coopId}/history`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  uploadDocument: (token: string, file: File, documentType = "supporting_document") => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
+    const formData = new FormData();
+    formData.append("document", file);
+    formData.append("document_type", documentType);
+    return fetch(`${API_BASE}/cooperatives/me/documents`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+      body: formData,
+    }).then(async (r) => {
+      const json = await r.json();
+      if (!r.ok) throw Object.assign(new Error(json?.error?.message ?? "Upload failed."), { status: r.status, errors: json?.errors });
+      return json;
+    });
+  },
+  listDocuments: (token: string, coopId: string) =>
+    request(`/cooperatives/${coopId}/documents`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
   updateMembershipStatus: (
     token: string,
     coopId: string,
