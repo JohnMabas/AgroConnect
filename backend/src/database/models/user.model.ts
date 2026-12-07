@@ -80,6 +80,11 @@ User.init(
           env.DEFAULT_PHONE_COUNTRY,
         );
 
+        // Contactless users (agent-registered farmers) have no contact info.
+        if (user.is_contactless === true) {
+          return;
+        }
+
         if (user.email === null && user.phone_number === null) {
           throw new ValidationError(
             "At least one of phone_number or email is required.",
