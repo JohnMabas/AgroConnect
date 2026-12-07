@@ -16,6 +16,7 @@ import { ConversationParticipant } from "./conversation-participant.model.js";
 import { CooperativeAgentAssignment } from "./cooperative-agent-assignment.model.js";
 import { CooperativeMembership } from "./cooperative-membership.model.js";
 import { CooperativeProfile } from "./cooperative-profile.model.js";
+import { CooperativeReviewHistory } from "./cooperative-review-history.model.js";
 import { ComplaintEvidence } from "./complaint-evidence.model.js";
 import { ComplaintInvestigation } from "./complaint-investigation.model.js";
 import { Delivery } from "./delivery.model.js";
@@ -1647,6 +1648,7 @@ export {
   CooperativeAgentAssignment,
   CooperativeMembership,
   CooperativeProfile,
+  CooperativeReviewHistory,
   ComplaintEvidence,
   ComplaintInvestigation,
   Delivery,
