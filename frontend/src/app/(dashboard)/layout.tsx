@@ -234,6 +234,24 @@ function getNavLinks(user: SafeUser) {
         ),
       },
       {
+        href: "/cooperatives/application",
+        label: "Application",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+            <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm1 8a1 1 0 100 2h6a1 1 0 100-2H7zm0 4a1 1 0 100 2h4a1 1 0 100-2H7z" clipRule="evenodd" />
+          </svg>
+        ),
+      },
+      {
+        href: "/cooperatives/register",
+        label: "Edit Application",
+        icon: (
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+            <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zm-2.207 2.207L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+          </svg>
+        ),
+      },
+      {
         href: "/cooperatives/membership",
         label: "Members",
         icon: (
