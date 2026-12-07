@@ -7,6 +7,10 @@ import {
   AssignAgentSchema,
   AdminReviewSchema,
   AdminRejectSchema,
+  AdminRequestMoreInfoSchema,
+  AdminReactivateSchema,
+  AdminMarkUnderReviewSchema,
+  UploadCooperativeDocumentSchema,
 } from "./cooperatives.validation.js";
 import {
   createCooperative,
@@ -18,6 +22,11 @@ import {
   adminApproveCooperative,
   adminRejectCooperative,
   adminSuspendCooperative,
+  adminRequestMoreInfo,
+  adminMarkUnderReview,
+  adminReactivateCooperative,
+  cooperativeResubmit,
+  getCooperativeHistory,
   requestMembership,
   listMemberships,
   getMyMemberships,
@@ -25,6 +34,10 @@ import {
   assignAgent,
   listAgents,
   deactivateAgent,
+  uploadCooperativeDocument,
+  listCooperativeDocuments,
+  deleteCooperativeDocument,
+  downloadCooperativeDocument,
 } from "./cooperatives.service.js";
 import { getMyCooperativeStats } from "./cooperative-stats.service.js";
 
@@ -188,7 +201,9 @@ export async function adminListCooperativesHandler(
   try {
     const { page, limit } = parsePagination(req.query as Record<string, unknown>);
     const status = req.query["status"] as string | undefined;
-    const result = await adminListCooperatives(status, page, limit);
+    const search = req.query["search"] as string | undefined;
+    const state = req.query["state"] as string | undefined;
+    const result = await adminListCooperatives(status, page, limit, search, state);
     res.json({ success: true, data: { ...result, page, limit } });
   } catch (err) {
     next(err);
@@ -274,7 +289,7 @@ export async function adminSuspendCooperativeHandler(
       res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
       return;
     }
-    const parsed = AdminRejectSchema.safeParse(req.body);  // notes required for suspend too
+    const parsed = AdminRejectSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({ success: false, message: "Validation failed.", errors: zodErrorToFields(parsed.error) });
       return;
@@ -283,6 +298,147 @@ export async function adminSuspendCooperativeHandler(
     res.json({ success: true, message: "Cooperative suspended.", data: { cooperative } });
   } catch (err) {
     const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND" || e.code === "INVALID_STATUS") {
+      res.status(e.code === "INVALID_STATUS" ? 422 : 404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+// ─── Phase 2: New admin handlers ─────────────────────────────────────────────
+
+export async function adminRequestMoreInfoHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    if (!id) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
+      return;
+    }
+    const parsed = AdminRequestMoreInfoSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ success: false, message: "Validation failed.", errors: zodErrorToFields(parsed.error) });
+      return;
+    }
+    const cooperative = await adminRequestMoreInfo(req.user.sub, id, parsed.data.request);
+    res.json({ success: true, message: "Additional information requested.", data: { cooperative } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "INVALID_STATUS") {
+      res.status(422).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function adminReactivateCooperativeHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    if (!id) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
+      return;
+    }
+    const parsed = AdminReactivateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ success: false, message: "Validation failed.", errors: zodErrorToFields(parsed.error) });
+      return;
+    }
+    const cooperative = await adminReactivateCooperative(req.user.sub, id, parsed.data.reason);
+    res.json({ success: true, message: "Cooperative reactivated.", data: { cooperative } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "INVALID_STATUS") {
+      res.status(422).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function cooperativeResubmitHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    // coopId must come from the user's own cooperative, not from URL params (prevents IDOR)
+    const { CooperativeProfile } = await import("../../database/models/index.js");
+    const coop = await CooperativeProfile.findOne({
+      where: { registered_by_user_id: req.user.sub },
+      attributes: ["id"],
+    });
+    if (!coop) {
+      res.status(404).json({ success: false, error: { message: "No cooperative found for your account." } });
+      return;
+    }
+    const cooperative = await cooperativeResubmit(req.user.sub, coop.id);
+    res.json({ success: true, message: "Application resubmitted.", data: { cooperative } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "INVALID_STATUS") {
+      res.status(422).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function getCooperativeHistoryHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    if (!id) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
+      return;
+    }
+    const history = await getCooperativeHistory(id, req.user.sub, req.user.roles ?? []);
+    res.json({ success: true, data: { history } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "FORBIDDEN") {
+      res.status(403).json({ success: false, error: { message: e.message } });
+      return;
+    }
     if (e.code === "NOT_FOUND") {
       res.status(404).json({ success: false, error: { message: e.message } });
       return;
@@ -542,6 +698,237 @@ export async function deactivateAgentHandler(
     const e = err as Error & { code?: string };
     if (e.code === "NOT_FOUND") {
       res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+// ─── Phase 2: adminMarkUnderReview ───────────────────────────────────────────
+
+export async function adminMarkUnderReviewHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    if (!id) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
+      return;
+    }
+    const parsed = AdminMarkUnderReviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ success: false, message: "Validation failed.", errors: zodErrorToFields(parsed.error) });
+      return;
+    }
+    const cooperative = await adminMarkUnderReview(req.user.sub, id, parsed.data.notes);
+    res.json({ success: true, message: "Cooperative application marked under review.", data: { cooperative } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "INVALID_STATUS") {
+      res.status(422).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+// ─── Phase 2: Cooperative document upload ────────────────────────────────────
+
+export async function uploadCooperativeDocumentHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    if (!req.file) {
+      res.status(422).json({ success: false, error: { message: "No document file uploaded. Use field name 'document'." } });
+      return;
+    }
+    // Get coopId from the authenticated user's cooperative
+    const { CooperativeProfile } = await import("../../database/models/index.js");
+    const coop = await CooperativeProfile.findOne({
+      where: { registered_by_user_id: req.user.sub },
+      attributes: ["id"],
+    });
+    if (!coop) {
+      res.status(404).json({ success: false, error: { message: "No cooperative found for your account." } });
+      return;
+    }
+    const parsed = UploadCooperativeDocumentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json({ success: false, message: "Validation failed.", errors: zodErrorToFields(parsed.error) });
+      return;
+    }
+    const document = await uploadCooperativeDocument(
+      req.user.sub,
+      coop.id,
+      req.file,
+      parsed.data.document_type,
+    );
+    res.status(201).json({ success: true, message: "Document uploaded.", data: { document } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "INVALID_STATUS" || e.code === "INVALID_DOCUMENT" || e.code === "LIMIT_EXCEEDED") {
+      res.status(422).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function listCooperativeDocumentsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    if (!id) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
+      return;
+    }
+    const documents = await listCooperativeDocuments(req.user.sub, id, req.user.roles ?? []);
+    res.json({ success: true, data: { documents } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "FORBIDDEN") {
+      res.status(403).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function deleteCooperativeDocumentHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const { CooperativeProfile } = await import("../../database/models/index.js");
+    const coop = await CooperativeProfile.findOne({
+      where: { registered_by_user_id: req.user.sub },
+      attributes: ["id"],
+    });
+    if (!coop) {
+      res.status(404).json({ success: false, error: { message: "No cooperative found for your account." } });
+      return;
+    }
+    const documentId = req.params["documentId"] as string | undefined;
+    if (!documentId) {
+      res.status(400).json({ success: false, error: { message: "Document ID required." } });
+      return;
+    }
+    await deleteCooperativeDocument(req.user.sub, coop.id, documentId);
+    res.json({ success: true, message: "Document deleted." });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function downloadCooperativeDocumentHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    const documentId = req.params["documentId"] as string | undefined;
+    if (!id || !documentId) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID and document ID required." } });
+      return;
+    }
+    const { buffer, mimeType, originalFileName } = await downloadCooperativeDocument(
+      req.user.sub,
+      id,
+      documentId,
+      req.user.roles ?? [],
+    );
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(originalFileName)}"`);
+    res.setHeader("Content-Length", String(buffer.length));
+    res.setHeader("Cache-Control", "no-store");
+    res.send(buffer);
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "FORBIDDEN") {
+      res.status(403).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    next(err);
+  }
+}
+
+// ─── Cooperative document listing by ID (admin/owner) ─────────────────────────
+
+export async function listCooperativeDocumentsByIdHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: { message: "Authentication required." } });
+      return;
+    }
+    const id = req.params["id"] as string | undefined;
+    if (!id) {
+      res.status(400).json({ success: false, error: { message: "Cooperative ID required." } });
+      return;
+    }
+    const documents = await listCooperativeDocuments(req.user.sub, id, req.user.roles ?? []);
+    res.json({ success: true, data: { documents } });
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === "NOT_FOUND") {
+      res.status(404).json({ success: false, error: { message: e.message } });
+      return;
+    }
+    if (e.code === "FORBIDDEN") {
+      res.status(403).json({ success: false, error: { message: e.message } });
       return;
     }
     next(err);
