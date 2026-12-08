@@ -686,6 +686,170 @@ export const cooperativeApi = {
     request(`/cooperatives/${id}`),
 };
 
+// ─── Cooperative Upgrade Phase 3 — Cooperative Managed Farmers ───────────────
+
+export interface CooperativeFarmerData {
+  id: string;
+  cooperative_id: string;
+  farmer_id: string;
+  full_name: string;
+  photo_url: string | null;
+  gender: string | null;
+  date_of_birth: string | null;
+  approx_age: number | null;
+  phone_number: string | null;
+  email: string | null;
+  preferred_language: string;
+  country: string | null;
+  state_or_region: string | null;
+  local_government_area: string | null;
+  village: string | null;
+  ward: string | null;
+  address: string | null;
+  farm_name: string | null;
+  farm_location: string | null;
+  farm_size: number | null;
+  farm_size_unit: string | null;
+  primary_produce: string[];
+  farming_experience_years: number | null;
+  farming_description: string | null;
+  main_activities: string[];
+  status: "pending_consent" | "active" | "inactive" | "suspended" | "withdrawn";
+  registered_by_user_id: string | null;
+  internal_notes: string | null;
+  account_link_user_id: string | null;
+  account_linked_at: string | null;
+  latest_consent: CooperativeFarmerConsentData | null;
+  cooperative_name: string | null;
+  registered_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CooperativeFarmerConsentData {
+  id: string;
+  cooperative_farmer_id: string;
+  cooperative_id: string;
+  recorded_by_user_id: string | null;
+  consent_given: boolean;
+  consent_method: string;
+  consent_date: string;
+  language_used: string;
+  consent_terms_version: string | null;
+  witness_name: string | null;
+  witness_contact: string | null;
+  evidence_notes: string | null;
+  consent_withdrawn: boolean;
+  withdrawn_at: string | null;
+  withdrawal_reason: string | null;
+  created_at: string;
+}
+
+export interface CooperativeFarmerStats {
+  total: number;
+  active: number;
+  pending_consent: number;
+  inactive: number;
+  suspended: number;
+  withdrawn: number;
+  with_produce_records: number;
+}
+
+export const cooperativeFarmerApi = {
+  list: (token: string, params: Record<string, string | number | undefined> = {}) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== "") q.set(k, String(v));
+    });
+    const qs = q.toString();
+    return request<{
+      success: boolean;
+      data: {
+        farmers: CooperativeFarmerData[];
+        stats: CooperativeFarmerStats;
+        pagination: { page: number; limit: number; total: number; pages: number };
+      };
+    }>(`/cooperatives/farmers${qs ? `?${qs}` : ""}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+  stats: (token: string) =>
+    request<{ success: boolean; data: { stats: CooperativeFarmerStats } }>(
+      "/cooperatives/farmers/stats",
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+  register: (token: string, data: object) =>
+    request<{ success: boolean; data: { farmer: CooperativeFarmerData } }>(
+      "/cooperatives/farmers",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    ),
+  get: (token: string, farmerId: string) =>
+    request<{ success: boolean; data: { farmer: CooperativeFarmerData } }>(
+      `/cooperatives/farmers/${farmerId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+  update: (token: string, farmerId: string, data: object) =>
+    request<{ success: boolean; data: { farmer: CooperativeFarmerData } }>(
+      `/cooperatives/farmers/${farmerId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(data),
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    ),
+  updateStatus: (
+    token: string,
+    farmerId: string,
+    status: string,
+    reason?: string,
+  ) =>
+    request<{ success: boolean; data: { farmer: CooperativeFarmerData } }>(
+      `/cooperatives/farmers/${farmerId}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    ),
+  listConsents: (token: string, farmerId: string) =>
+    request<{ success: boolean; data: { consents: CooperativeFarmerConsentData[] } }>(
+      `/cooperatives/farmers/${farmerId}/consent`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+  recordConsent: (token: string, farmerId: string, data: object) =>
+    request<{ success: boolean; data: { consent: CooperativeFarmerConsentData } }>(
+      `/cooperatives/farmers/${farmerId}/consent`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    ),
+  withdrawConsent: (
+    token: string,
+    farmerId: string,
+    consentId: string,
+    reason: string,
+  ) =>
+    request<{ success: boolean; data: { consent: CooperativeFarmerConsentData } }>(
+      `/cooperatives/farmers/${farmerId}/consent/${consentId}/withdraw`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    ),
+  auditLogs: (token: string, farmerId: string) =>
+    request<{ success: boolean; data: { audit_logs: unknown[] } }>(
+      `/cooperatives/farmers/${farmerId}/audit-logs`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+};
+
 export const agentApi = {
   getAssignments: (token: string) =>
     request("/agents/me/assignments", {
@@ -3907,4 +4071,146 @@ export const publicAiApi = {
       body: JSON.stringify(payload),
     });
   },
+};
+
+// ─── Cooperative Upgrade Phase 4 — Staff Management ──────────────────────────
+
+export type CooperativeStaffRole =
+  | "cooperative_admin"
+  | "farmer_registration_officer"
+  | "produce_inventory_officer"
+  | "sales_marketplace_officer"
+  | "finance_officer"
+  | "delivery_officer";
+
+export type CooperativeStaffStatus =
+  | "pending_invitation"
+  | "active"
+  | "suspended"
+  | "deactivated";
+
+export interface CooperativeStaffMember {
+  id: string;
+  cooperative_id: string;
+  user_id: string | null;
+  full_name: string;
+  email: string | null;
+  phone_number: string | null;
+  staff_role: CooperativeStaffRole;
+  effective_permissions: string[];
+  custom_permissions: string[] | null;
+  status: CooperativeStaffStatus;
+  invitation_expires_at: string | null;
+  invitation_accepted_at: string | null;
+  invitation_sent_at: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CooperativeStaffAuditEntry {
+  id: string;
+  cooperative_id: string;
+  staff_id: string | null;
+  actor_user_id: string | null;
+  action: string;
+  previous_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface StaffPagination {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
+
+function staffQuery(params: Record<string, string | number | undefined | null>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+export const cooperativeStaffApi = {
+  listStaff: (
+    coopId: string,
+    params: { status?: string; search?: string; page?: number; limit?: number },
+    token: string,
+  ) =>
+    request<{ success: boolean; message: string; data: { staff: CooperativeStaffMember[]; pagination: StaffPagination } }>(
+      `/cooperatives/${coopId}/staff${staffQuery(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  inviteStaff: (
+    coopId: string,
+    body: { full_name: string; email?: string; phone_number?: string; staff_role: string },
+    token: string,
+  ) =>
+    request<{ success: boolean; message: string; data: { staff: CooperativeStaffMember; invitation_token: string } }>(
+      `/cooperatives/${coopId}/staff/invite`,
+      { method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  getStaffMember: (coopId: string, staffId: string, token: string) =>
+    request<{ success: boolean; data: { staff: CooperativeStaffMember } }>(
+      `/cooperatives/${coopId}/staff/${staffId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  updateStaffMember: (
+    coopId: string,
+    staffId: string,
+    body: { staff_role?: string; custom_permissions?: string[] | null },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { staff: CooperativeStaffMember } }>(
+      `/cooperatives/${coopId}/staff/${staffId}`,
+      { method: "PATCH", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  suspendStaff: (coopId: string, staffId: string, reason: string, token: string) =>
+    request<{ success: boolean; data: { staff: CooperativeStaffMember } }>(
+      `/cooperatives/${coopId}/staff/${staffId}/suspend`,
+      { method: "POST", body: JSON.stringify({ reason }), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  reactivateStaff: (coopId: string, staffId: string, token: string) =>
+    request<{ success: boolean; data: { staff: CooperativeStaffMember } }>(
+      `/cooperatives/${coopId}/staff/${staffId}/reactivate`,
+      { method: "POST", body: JSON.stringify({}), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  deactivateStaff: (coopId: string, staffId: string, reason: string | undefined, token: string) =>
+    request<{ success: boolean; data: { staff: CooperativeStaffMember } }>(
+      `/cooperatives/${coopId}/staff/${staffId}/deactivate`,
+      { method: "POST", body: JSON.stringify({ reason }), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  cancelInvitation: (coopId: string, staffId: string, token: string) =>
+    request<{ success: boolean; data: { staff: CooperativeStaffMember } }>(
+      `/cooperatives/${coopId}/staff/${staffId}/cancel-invitation`,
+      { method: "POST", body: JSON.stringify({}), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  acceptInvitation: (invitationToken: string, token: string) =>
+    request<{ success: boolean; message: string; data: { staff: CooperativeStaffMember } }>(
+      `/staff/accept-invitation`,
+      { method: "POST", body: JSON.stringify({ token: invitationToken }), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  listAuditLogs: (
+    coopId: string,
+    params: { staff_id?: string; page?: number; limit?: number },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { audit_logs: CooperativeStaffAuditEntry[]; pagination: StaffPagination } }>(
+      `/cooperatives/${coopId}/staff/audit-logs${staffQuery(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
 };
