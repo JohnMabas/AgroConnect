@@ -37,6 +37,7 @@ import {
 } from "../farmer-protection/farmer-protection.controller.js";
 import * as am from "./agent-management.controller.js";
 import { createAgentManagementRouter } from "./agent-management.routes.js";
+import { createCooperativeFarmersRouter } from "./cooperative-farmers.routes.js";
 
 export function createCooperativesRouter(): Router {
   const router = Router();
@@ -149,6 +150,11 @@ export function createCooperativesRouter(): Router {
 
   // ─── Phase 2 — review history ─────────────────────────────────────────────
   router.get("/:id/history", authenticate, getCooperativeHistoryHandler);
+
+  // ─── Cooperative Upgrade Phase 3 — cooperative-managed farmer management ──
+  // These routes are self-authorizing: the service derives the cooperative from
+  // the authenticated user and enforces approved status.
+  router.use("/farmers", createCooperativeFarmersRouter());
 
   return router;
 }
