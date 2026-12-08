@@ -57,6 +57,12 @@ import * as createLocationTables from "./20261204100001-create-location-tables.j
 import * as createLocationDataCoverage from "./20261204200001-create-location-data-coverage.js";
 import * as upgradeCooperativeProfiles from "./20261205000001-upgrade-cooperative-profiles.js";
 import * as createCooperativeReviewHistory from "./20261205000002-create-cooperative-review-history.js";
+import * as createCooperativeManagedFarmers from "./20261208000001-create-cooperative-managed-farmers.js";
+import * as createCooperativeFarmerConsents from "./20261208000002-create-cooperative-farmer-consents.js";
+import * as createCooperativeFarmerAuditLogs from "./20261208000003-create-cooperative-farmer-audit-logs.js";
+// Cooperative Upgrade Phase 4 — Staff Management
+import * as createCooperativeStaff from "./20261209000001-create-cooperative-staff.js";
+import * as createCooperativeStaffAuditLog from "./20261209000002-create-cooperative-staff-audit-log.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -270,5 +276,25 @@ export const migrations = [
   {
     name: "20261205000002-create-cooperative-review-history",
     ...createCooperativeReviewHistory,
+  },
+  {
+    name: "20261208000001-create-cooperative-managed-farmers",
+    ...createCooperativeManagedFarmers,
+  },
+  {
+    name: "20261208000002-create-cooperative-farmer-consents",
+    ...createCooperativeFarmerConsents,
+  },
+  {
+    name: "20261208000003-create-cooperative-farmer-audit-logs",
+    ...createCooperativeFarmerAuditLogs,
+  },
+  {
+    name: "20261209000001-create-cooperative-staff",
+    ...createCooperativeStaff,
+  },
+  {
+    name: "20261209000002-create-cooperative-staff-audit-log",
+    ...createCooperativeStaffAuditLog,
   },
 ];

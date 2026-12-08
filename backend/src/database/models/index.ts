@@ -1,11 +1,17 @@
 import { AdminAuditLog } from "./admin-audit-log.model.js";
 import { AgentActivityLog } from "./agent-activity-log.model.js";
+// Cooperative Upgrade Phase 4 — Staff Management
+import { CooperativeStaff } from "./cooperative-staff.model.js";
+import { CooperativeStaffAuditLog } from "./cooperative-staff-audit-log.model.js";
 import { AgentApplication } from "./agent-application.model.js";
 import { AgentInvitation } from "./agent-invitation.model.js";
 import { AgentProfile } from "./agent-profile.model.js";
 import { AgentVerificationRecord } from "./agent-verification-record.model.js";
 import { AgriculturalKnowledge } from "./agricultural-knowledge.model.js";
 import { AssistedFarmerRegistration } from "./assisted-farmer-registration.model.js";
+import { CooperativeManagedFarmer } from "./cooperative-managed-farmer.model.js";
+import { CooperativeFarmerConsent } from "./cooperative-farmer-consent.model.js";
+import { CooperativeFarmerAuditLog } from "./cooperative-farmer-audit-log.model.js";
 import { AIConfiguration } from "./ai-configuration.model.js";
 import { AIConversation } from "./ai-conversation.model.js";
 import { AIConversationMessage } from "./ai-conversation-message.model.js";
@@ -1717,7 +1723,43 @@ export {
   AdministrativeRegion,
   LocalAdministrativeArea,
   LocationDataCoverage,
+  // Cooperative Upgrade Phase 3 — Cooperative Managed Farmer models
+  CooperativeManagedFarmer,
+  CooperativeFarmerConsent,
+  CooperativeFarmerAuditLog,
+  // Cooperative Upgrade Phase 4 — Staff Management
+  CooperativeStaff,
+  CooperativeStaffAuditLog,
 };
+
+// ─── Cooperative Upgrade Phase 4: Staff associations ──────────────────────────
+
+CooperativeProfile.hasMany(CooperativeStaff, {
+  foreignKey: "cooperative_id",
+  as: "staff_members",
+  onDelete: "CASCADE",
+});
+
+CooperativeStaff.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeStaff.belongsTo(User, {
+  foreignKey: "user_id",
+  as: "user",
+});
+
+User.hasMany(CooperativeStaff, {
+  foreignKey: "user_id",
+  as: "staff_memberships",
+  onDelete: "SET NULL",
+});
+
+CooperativeStaff.belongsTo(User, {
+  foreignKey: "invited_by_user_id",
+  as: "invited_by",
+});
 
 // ─── Phase 14: Location associations ──────────────────────────────────────────
 
@@ -1749,6 +1791,76 @@ Country.hasOne(LocationDataCoverage, {
 LocationDataCoverage.belongsTo(Country, {
   foreignKey: "country_id",
   as: "country",
+});
+
+// ─── Cooperative Upgrade Phase 3: Cooperative Managed Farmer associations ─────
+
+CooperativeProfile.hasMany(CooperativeManagedFarmer, {
+  foreignKey: "cooperative_id",
+  as: "managed_farmers",
+  onDelete: "CASCADE",
+});
+
+CooperativeManagedFarmer.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeManagedFarmer.belongsTo(User, {
+  foreignKey: "registered_by_user_id",
+  as: "registered_by",
+});
+
+CooperativeManagedFarmer.belongsTo(User, {
+  foreignKey: "account_link_user_id",
+  as: "linked_account",
+});
+
+CooperativeManagedFarmer.hasMany(CooperativeFarmerConsent, {
+  foreignKey: "cooperative_farmer_id",
+  as: "consents",
+  onDelete: "CASCADE",
+});
+
+CooperativeFarmerConsent.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "cooperative_farmer_id",
+  as: "farmer",
+});
+
+CooperativeFarmerConsent.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeFarmerConsent.belongsTo(User, {
+  foreignKey: "recorded_by_user_id",
+  as: "recorded_by",
+});
+
+CooperativeFarmerConsent.belongsTo(User, {
+  foreignKey: "withdrawn_by_user_id",
+  as: "withdrawn_by",
+});
+
+CooperativeManagedFarmer.hasMany(CooperativeFarmerAuditLog, {
+  foreignKey: "cooperative_farmer_id",
+  as: "audit_logs",
+  onDelete: "CASCADE",
+});
+
+CooperativeFarmerAuditLog.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "cooperative_farmer_id",
+  as: "farmer",
+});
+
+CooperativeFarmerAuditLog.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeFarmerAuditLog.belongsTo(User, {
+  foreignKey: "actor_user_id",
+  as: "actor",
 });
 
 export { sequelize } from "../sequelize.js";
