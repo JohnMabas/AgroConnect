@@ -13,6 +13,7 @@ import { createProfilesRouter } from "./modules/profiles/profiles.routes.js";
 import { createFarmersRouter } from "./modules/farmers/farmers.routes.js";
 import { createCooperativesRouter } from "./modules/cooperatives/cooperatives.routes.js";
 import { createCooperativeStaffRouter, createStaffAcceptRouter } from "./modules/cooperative-staff/cooperative-staff.routes.js";
+import { createCooperativeProduceRouter } from "./modules/cooperative-produce/cooperative-produce.routes.js";
 import { createAgentsRouter } from "./modules/agents/agents.routes.js";
 import { createProduceRouter } from "./modules/produce/produce.routes.js";
 import { createListingsRouter } from "./modules/listings/listings.routes.js";
@@ -138,9 +139,10 @@ export function createApp(
   app.use("/api/farmers", createFarmersRouter());
   app.use("/api/cooperatives", createCooperativesRouter());
   // Cooperative Upgrade Phase 4 — staff management
-  // Note: Express requires the :id param be re-scoped; we mount with the full path pattern.
   app.use("/api/cooperatives/:id/staff", createCooperativeStaffRouter());
   app.use("/api/staff", createStaffAcceptRouter());
+  // Cooperative Upgrade Phase 5 — produce intake & inventory
+  app.use("/api/cooperatives/:id/produce", createCooperativeProduceRouter());
   app.use("/api/agents", createAgentsRouter());
 
   // Phase 5 feature routes
