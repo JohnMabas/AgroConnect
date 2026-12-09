@@ -4214,3 +4214,300 @@ export const cooperativeStaffApi = {
       { headers: { Authorization: `Bearer ${token}` } },
     ),
 };
+
+// ─── Cooperative Upgrade Phase 5 — Produce Intake & Inventory ────────────────
+
+export type ProduceIntakeStatus =
+  | "draft"
+  | "awaiting_confirmation"
+  | "awaiting_verification"
+  | "verified"
+  | "rejected"
+  | "disputed";
+
+export interface ProduceIntakeData {
+  id: string;
+  intake_reference: string;
+  cooperative_id: string;
+  farmer_id: string;
+  farmer: { id: string; farmer_id: string; full_name: string; village: string | null; state_or_region: string | null; phone_number: string | null } | null;
+  produce_name: string;
+  produce_category: string | null;
+  variety: string | null;
+  grade: string | null;
+  declared_quantity: string | number;
+  received_quantity: string | number;
+  unit: string;
+  quantity_discrepancy: string | number | null;
+  discrepancy_explanation: string | null;
+  harvest_date: string | null;
+  intake_date: string;
+  collection_location: string | null;
+  storage_location: string | null;
+  storage_arrangement: "farm_based" | "cooperative_warehouse";
+  produce_condition: string | null;
+  notes: string | null;
+  photo_url: string | null;
+  status: ProduceIntakeStatus;
+  farmer_confirmation_status: "pending" | "confirmed" | "disputed";
+  farmer_confirmation_method: string | null;
+  farmer_confirmed_at: string | null;
+  verified_by_user_id: string | null;
+  verified_at: string | null;
+  verification_notes: string | null;
+  rejection_reason: string | null;
+  quality_inspections: Array<Record<string, unknown>> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InventoryBatchData {
+  id: string;
+  batch_reference: string;
+  cooperative_id: string;
+  farmer_id: string;
+  farmer: { id: string; farmer_id: string; full_name: string; village: string | null; state_or_region: string | null } | null;
+  intake_id: string;
+  produce_name: string;
+  produce_category: string | null;
+  variety: string | null;
+  grade: string | null;
+  unit: string;
+  total_quantity: string | number;
+  available_quantity: string | number;
+  reserved_quantity: string | number;
+  sold_quantity: string | number;
+  damaged_quantity: string | number;
+  rejected_quantity: string | number;
+  status: "active" | "depleted" | "closed";
+  storage_location: string | null;
+  storage_arrangement: "farm_based" | "cooperative_warehouse";
+  harvest_date: string | null;
+  intake_date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InventoryMovementData {
+  id: string;
+  batch_id: string;
+  cooperative_id: string;
+  actor_user_id: string | null;
+  movement_type: string;
+  quantity_change: string | number;
+  previous_available: string | number;
+  new_available: string | number;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface InventoryStatsData {
+  total_received: number;
+  total_available: number;
+  total_reserved: number;
+  total_sold: number;
+  total_damaged: number;
+  total_rejected: number;
+  farmers_supplying: number;
+  active_batches: number;
+}
+
+export interface QualityInspectionData {
+  id: string;
+  intake_id: string;
+  batch_id: string | null;
+  inspection_date: string;
+  grade: string | null;
+  quality_description: string | null;
+  condition: string | null;
+  moisture_level: string | null;
+  visible_damage: string | null;
+  contamination_concerns: string | null;
+  inspection_notes: string | null;
+  result: "passed" | "failed" | "conditional";
+  created_at: string;
+}
+
+function produceQ(params: Record<string, string | number | undefined | null>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+export const cooperativeProduceApi = {
+  // ── Intakes ────────────────────────────────────────────────────────────────
+  listIntakes: (
+    coopId: string,
+    params: {
+      page?: number; limit?: number; search?: string; status?: string;
+      farmer_id?: string; produce_name?: string; grade?: string;
+      date_from?: string; date_to?: string;
+    },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { intakes: ProduceIntakeData[]; pagination: ProducePagination } }>(
+      `/cooperatives/${coopId}/produce/intakes${produceQ(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  createIntake: (
+    coopId: string,
+    body: {
+      farmer_id: string;
+      produce_name: string;
+      produce_category?: string;
+      variety?: string;
+      grade?: string;
+      declared_quantity: number;
+      received_quantity: number;
+      unit: string;
+      harvest_date?: string;
+      intake_date: string;
+      collection_location?: string;
+      storage_location?: string;
+      storage_arrangement?: "farm_based" | "cooperative_warehouse";
+      produce_condition?: string;
+      notes?: string;
+      farmer_confirmation?: { method: string; notes?: string };
+      discrepancy_explanation?: string;
+    },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { intake: ProduceIntakeData } }>(
+      `/cooperatives/${coopId}/produce/intakes`,
+      { method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  getIntake: (coopId: string, intakeId: string, token: string) =>
+    request<{ success: boolean; data: { intake: ProduceIntakeData } }>(
+      `/cooperatives/${coopId}/produce/intakes/${intakeId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  confirmIntake: (
+    coopId: string,
+    intakeId: string,
+    body: { confirmation_method: string; notes?: string },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { intake: ProduceIntakeData } }>(
+      `/cooperatives/${coopId}/produce/intakes/${intakeId}/confirm`,
+      { method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  verifyIntake: (coopId: string, intakeId: string, token: string, notes?: string) =>
+    request<{ success: boolean; data: { intake: ProduceIntakeData; batch: InventoryBatchData } }>(
+      `/cooperatives/${coopId}/produce/intakes/${intakeId}/verify`,
+      { method: "POST", body: JSON.stringify({ verification_notes: notes ?? null }), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  rejectIntake: (coopId: string, intakeId: string, reason: string, token: string) =>
+    request<{ success: boolean; data: { intake: ProduceIntakeData } }>(
+      `/cooperatives/${coopId}/produce/intakes/${intakeId}/reject`,
+      { method: "POST", body: JSON.stringify({ reason }), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  // ── Inspections ────────────────────────────────────────────────────────────
+  createInspection: (
+    coopId: string,
+    body: {
+      intake_id: string;
+      inspection_date: string;
+      grade?: string;
+      quality_description?: string;
+      condition?: string;
+      moisture_level?: string;
+      visible_damage?: string;
+      contamination_concerns?: string;
+      inspection_notes?: string;
+      result: "passed" | "failed" | "conditional";
+    },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { inspection: QualityInspectionData } }>(
+      `/cooperatives/${coopId}/produce/inspections`,
+      { method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  listInspections: (
+    coopId: string,
+    params: { page?: number; limit?: number; intake_id?: string; batch_id?: string },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { inspections: QualityInspectionData[]; pagination: ProducePagination } }>(
+      `/cooperatives/${coopId}/produce/inspections${produceQ(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  // ── Inventory ──────────────────────────────────────────────────────────────
+  listBatches: (
+    coopId: string,
+    params: {
+      page?: number; limit?: number; search?: string; farmer_id?: string;
+      produce_name?: string; status?: string; storage_arrangement?: string;
+    },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { batches: InventoryBatchData[]; pagination: ProducePagination } }>(
+      `/cooperatives/${coopId}/produce/batches${produceQ(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  getBatch: (coopId: string, batchId: string, token: string) =>
+    request<{ success: boolean; data: { batch: InventoryBatchData } }>(
+      `/cooperatives/${coopId}/produce/batches/${batchId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  adjustInventory: (
+    coopId: string,
+    batchId: string,
+    body: { adjustment_type: string; quantity: number; reason: string },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { batch: InventoryBatchData } }>(
+      `/cooperatives/${coopId}/produce/batches/${batchId}/adjust`,
+      { method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  listMovements: (
+    coopId: string,
+    params: { page?: number; limit?: number; batch_id?: string },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { movements: InventoryMovementData[]; pagination: ProducePagination } }>(
+      `/cooperatives/${coopId}/produce/movements${produceQ(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  inventoryStats: (coopId: string, token: string) =>
+    request<{ success: boolean; data: { stats: InventoryStatsData } }>(
+      `/cooperatives/${coopId}/produce/intakes/stats`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  farmerContributions: (coopId: string, farmerUuid: string, token: string) =>
+    request<{
+      success: boolean;
+      data: {
+        farmer: { id: string; farmer_id: string; full_name: string; village: string | null; state_or_region: string | null };
+        intakes: ProduceIntakeData[];
+        batches: InventoryBatchData[];
+        totals: { total_supplied: number; total_available: number; total_reserved: number; total_sold: number; total_damaged: number; total_rejected: number };
+      };
+    }>(
+      `/cooperatives/${coopId}/produce/farmers/${farmerUuid}/contributions`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+};
+
+export interface ProducePagination {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
