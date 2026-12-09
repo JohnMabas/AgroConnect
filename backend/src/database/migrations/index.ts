@@ -63,6 +63,10 @@ import * as createCooperativeFarmerAuditLogs from "./20261208000003-create-coope
 // Cooperative Upgrade Phase 4 — Staff Management
 import * as createCooperativeStaff from "./20261209000001-create-cooperative-staff.js";
 import * as createCooperativeStaffAuditLog from "./20261209000002-create-cooperative-staff-audit-log.js";
+// Cooperative Upgrade Phase 5 — Produce Intake & Inventory
+import * as createCooperativeProduceIntakes from "./20261209000003-create-cooperative-produce-intakes.js";
+import * as createCooperativeInventoryBatches from "./20261209000004-create-cooperative-inventory-batches.js";
+import * as createInventoryMovementsAndQuality from "./20261209000005-create-inventory-movements-and-quality.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -296,5 +300,17 @@ export const migrations = [
   {
     name: "20261209000002-create-cooperative-staff-audit-log",
     ...createCooperativeStaffAuditLog,
+  },
+  {
+    name: "20261209000003-create-cooperative-produce-intakes",
+    ...createCooperativeProduceIntakes,
+  },
+  {
+    name: "20261209000004-create-cooperative-inventory-batches",
+    ...createCooperativeInventoryBatches,
+  },
+  {
+    name: "20261209000005-create-inventory-movements-and-quality",
+    ...createInventoryMovementsAndQuality,
   },
 ];

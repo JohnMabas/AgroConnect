@@ -3,6 +3,11 @@ import { AgentActivityLog } from "./agent-activity-log.model.js";
 // Cooperative Upgrade Phase 4 — Staff Management
 import { CooperativeStaff } from "./cooperative-staff.model.js";
 import { CooperativeStaffAuditLog } from "./cooperative-staff-audit-log.model.js";
+// Cooperative Upgrade Phase 5 — Produce Intake & Inventory
+import { CooperativeProduceIntake } from "./cooperative-produce-intake.model.js";
+import { CooperativeInventoryBatch } from "./cooperative-inventory-batch.model.js";
+import { InventoryMovement } from "./inventory-movement.model.js";
+import { ProduceQualityInspection } from "./produce-quality-inspection.model.js";
 import { AgentApplication } from "./agent-application.model.js";
 import { AgentInvitation } from "./agent-invitation.model.js";
 import { AgentProfile } from "./agent-profile.model.js";
@@ -1730,6 +1735,11 @@ export {
   // Cooperative Upgrade Phase 4 — Staff Management
   CooperativeStaff,
   CooperativeStaffAuditLog,
+  // Cooperative Upgrade Phase 5 — Produce Intake & Inventory
+  CooperativeProduceIntake,
+  CooperativeInventoryBatch,
+  InventoryMovement,
+  ProduceQualityInspection,
 };
 
 // ─── Cooperative Upgrade Phase 4: Staff associations ──────────────────────────
@@ -1759,6 +1769,73 @@ User.hasMany(CooperativeStaff, {
 CooperativeStaff.belongsTo(User, {
   foreignKey: "invited_by_user_id",
   as: "invited_by",
+});
+
+// ─── Cooperative Upgrade Phase 5: Produce Intake & Inventory associations ────
+
+CooperativeProduceIntake.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeProduceIntake.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "farmer_id",
+  as: "farmer",
+});
+
+CooperativeManagedFarmer.hasMany(CooperativeProduceIntake, {
+  foreignKey: "farmer_id",
+  as: "produce_intakes",
+});
+
+CooperativeInventoryBatch.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeInventoryBatch.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "farmer_id",
+  as: "farmer",
+});
+
+CooperativeManagedFarmer.hasMany(CooperativeInventoryBatch, {
+  foreignKey: "farmer_id",
+  as: "inventory_batches",
+});
+
+CooperativeInventoryBatch.belongsTo(CooperativeProduceIntake, {
+  foreignKey: "intake_id",
+  as: "intake",
+});
+
+CooperativeProduceIntake.hasOne(CooperativeInventoryBatch, {
+  foreignKey: "intake_id",
+  as: "inventory_batch",
+});
+
+InventoryMovement.belongsTo(CooperativeInventoryBatch, {
+  foreignKey: "batch_id",
+  as: "batch",
+});
+
+CooperativeInventoryBatch.hasMany(InventoryMovement, {
+  foreignKey: "batch_id",
+  as: "movements",
+});
+
+ProduceQualityInspection.belongsTo(CooperativeProduceIntake, {
+  foreignKey: "intake_id",
+  as: "intake",
+});
+
+CooperativeProduceIntake.hasMany(ProduceQualityInspection, {
+  foreignKey: "intake_id",
+  as: "quality_inspections",
+});
+
+ProduceQualityInspection.belongsTo(CooperativeInventoryBatch, {
+  foreignKey: "batch_id",
+  as: "batch",
 });
 
 // ─── Phase 14: Location associations ──────────────────────────────────────────
