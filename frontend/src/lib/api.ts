@@ -917,6 +917,15 @@ export interface ListingData {
   collection_location: string | null;
   produce_type?: ProduceTypeData;
   farmer?: ListingFarmerData;
+  /** Phase 6: seller type — present on all marketplace listings */
+  seller_type?: "INDIVIDUAL_FARMER" | "COOPERATIVE";
+  /** Phase 6: populated when seller_type = COOPERATIVE */
+  cooperative?: {
+    id: string;
+    cooperative_name: string;
+    verification_status: string;
+    state_or_region: string | null;
+  };
   images?: ListingImageData[];
   created_at: string;
   updated_at: string;
@@ -4511,3 +4520,151 @@ export interface ProducePagination {
   total: number;
   total_pages: number;
 }
+
+// ─── Cooperative Upgrade Phase 6 — Unified Marketplace Listings ───────────────
+
+export interface CoopListingItem {
+  id: string;
+  title: string;
+  price_per_unit: number;
+  currency: string;
+  available_quantity: string | number;
+  unit: string;
+  status: string;
+  seller_type: string;
+  state_or_region: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoopListingDetail {
+  id: string;
+  title: string;
+  description: string | null;
+  variety: string | null;
+  grade: string | null;
+  price_per_unit: number;
+  currency: string;
+  quantity: string | number;
+  available_quantity: string | number;
+  reserved_quantity: string | number;
+  sold_quantity: string | number;
+  unit: string;
+  country: string | null;
+  state_or_region: string | null;
+  local_government_area: string | null;
+  collection_location: string | null;
+  status: string;
+  seller_type: string;
+  cooperative_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoopFarmerContrib {
+  id: string;
+  farmer_id: string;
+  farmer_display_name: string;
+  farmer_internal_id: string;
+  contributed_quantity: string | number;
+  unit: string;
+  agreed_price_per_unit: string | number | null;
+  pricing_model: string;
+  sold_quantity: string | number;
+}
+
+export interface CoopListingPagination {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
+
+function coopListingQ(params: Record<string, string | number | undefined | null>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+export const cooperativeListingsApi = {
+  list: (
+    coopId: string,
+    params: { page?: number; limit?: number; status?: string; search?: string },
+    token: string,
+  ) =>
+    request<{ success: boolean; data: { listings: CoopListingItem[]; pagination: CoopListingPagination } }>(
+      `/cooperatives/${coopId}/produce/listings${coopListingQ(params)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  create: (
+    coopId: string,
+    body: {
+      title: string;
+      description?: string;
+      produce_name: string;
+      produce_category?: string;
+      variety?: string;
+      grade?: string;
+      price_per_unit: number;
+      currency?: string;
+      unit: string;
+      country?: string;
+      state_or_region?: string;
+      local_government_area?: string;
+      collection_location?: string;
+      expiry_date?: string;
+      batch_allocations: Array<{
+        batch_id: string;
+        quantity: number;
+        agreed_price_per_unit?: number;
+        pricing_model?: string;
+        authorization_method?: string;
+        authorization_notes?: string;
+      }>;
+    },
+    token: string,
+  ) =>
+    request<{ success: boolean; message: string; data: { listing_id: string; status: string; title: string } }>(
+      `/cooperatives/${coopId}/produce/listings`,
+      { method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  getDetail: (coopId: string, listingId: string, token: string) =>
+    request<{
+      success: boolean;
+      data: {
+        listing: CoopListingDetail;
+        farmer_contributions: CoopFarmerContrib[];
+        authorizations: Array<{
+          id: string; farmer_id: string; authorized_quantity: string | number;
+          unit: string; agreed_min_price_per_unit: string | number | null;
+          authorization_method: string; authorized_at: string; status: string;
+        }>;
+      };
+    }>(
+      `/cooperatives/${coopId}/produce/listings/${listingId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  publish: (coopId: string, listingId: string, token: string) =>
+    request<{ success: boolean; data: { listing_id: string; status: string } }>(
+      `/cooperatives/${coopId}/produce/listings/${listingId}/publish`,
+      { method: "POST", body: JSON.stringify({}), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  pause: (coopId: string, listingId: string, token: string) =>
+    request<{ success: boolean; data: { listing_id: string; status: string } }>(
+      `/cooperatives/${coopId}/produce/listings/${listingId}/pause`,
+      { method: "POST", body: JSON.stringify({}), headers: { Authorization: `Bearer ${token}` } },
+    ),
+
+  archive: (coopId: string, listingId: string, token: string) =>
+    request<{ success: boolean; data: { listing_id: string; status: string } }>(
+      `/cooperatives/${coopId}/produce/listings/${listingId}/archive`,
+      { method: "POST", body: JSON.stringify({}), headers: { Authorization: `Bearer ${token}` } },
+    ),
+};
