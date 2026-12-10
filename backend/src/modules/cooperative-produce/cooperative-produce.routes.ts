@@ -16,6 +16,14 @@ import {
   inventoryStatsHandler,
   farmerContributionsHandler,
 } from "./cooperative-produce.controller.js";
+import {
+  createCoopListingHandler,
+  publishCoopListingHandler,
+  pauseCoopListingHandler,
+  archiveCoopListingHandler,
+  listCoopListingsHandler,
+  getCoopListingDetailHandler,
+} from "./cooperative-listings.controller.js";
 
 /**
  * Cooperative Upgrade Phase 5 — Produce Intake & Inventory routes.
@@ -53,6 +61,14 @@ export function createCooperativeProduceRouter(): Router {
 
   // ── Farmer contribution records ──────────────────────────────────────────
   router.get("/farmers/:farmerUuid/contributions", farmerContributionsHandler);
+
+  // ── Phase 6: Marketplace listings ─────────────────────────────────────────
+  router.get("/listings", listCoopListingsHandler);
+  router.post("/listings", createCoopListingHandler);
+  router.get("/listings/:listingId", getCoopListingDetailHandler);
+  router.post("/listings/:listingId/publish", publishCoopListingHandler);
+  router.post("/listings/:listingId/pause", pauseCoopListingHandler);
+  router.post("/listings/:listingId/archive", archiveCoopListingHandler);
 
   return router;
 }

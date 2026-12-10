@@ -13,6 +13,7 @@ import {
   ProduceCategory,
   ProduceListingImage,
   User,
+  CooperativeProfile,
   sequelize,
 } from "../../database/models/index.js";
 import type { CreateListingInput, UpdateListingInput } from "./listings.validation.js";
@@ -40,6 +41,7 @@ type ListingRow = ProduceListing & {
   produce_type?: ProduceTypeRow;
   farmer?: User;
   images?: ProduceListingImage[];
+  cooperative?: CooperativeProfile;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -142,6 +144,15 @@ function buildListingData(row: ListingRow): ListingData {
     expiry_date: row.expiry_date ?? null,
     status: (row.status ?? "draft") as ListingStatus,
     is_available: isCurrentlyAvailable(row),
+    seller_type: (row.seller_type ?? "INDIVIDUAL_FARMER") as "INDIVIDUAL_FARMER" | "COOPERATIVE",
+    cooperative: row.cooperative
+      ? {
+          id: row.cooperative.id,
+          cooperative_name: row.cooperative.cooperative_name,
+          verification_status: row.cooperative.verification_status ?? "pending",
+          state_or_region: row.cooperative.state_or_region ?? null,
+        }
+      : undefined,
     produce_type: produceType,
     farmer: buildFarmerData(row.farmer),
     images: row.images?.map(buildImageData),
@@ -157,6 +168,12 @@ const listingIncludes: Includeable[] = [
     include: [{ model: ProduceCategory, as: "category" }],
   },
   { model: User, as: "farmer", attributes: ["id", "display_name"] },
+  {
+    model: CooperativeProfile,
+    as: "cooperative",
+    attributes: ["id", "cooperative_name", "verification_status", "state_or_region"],
+    required: false,
+  },
   {
     model: ProduceListingImage,
     as: "images",

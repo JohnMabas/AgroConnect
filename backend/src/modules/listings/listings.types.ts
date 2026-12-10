@@ -24,6 +24,13 @@ export interface PublicFarmerData {
   display_name: string | null;
 }
 
+export interface PublicCooperativeData {
+  id: string;
+  cooperative_name: string;
+  verification_status: string;
+  state_or_region: string | null;
+}
+
 export interface ListingData {
   id: string;
   farmer_user_id: string;
@@ -51,6 +58,10 @@ export interface ListingData {
   status: ListingStatus;
   /** True only while the listing can currently be discovered as sellable. */
   is_available: boolean;
+  /** Phase 6: seller type distinguishes individual farmer vs cooperative listings. */
+  seller_type?: "INDIVIDUAL_FARMER" | "COOPERATIVE";
+  /** Phase 6: populated when seller_type = COOPERATIVE. */
+  cooperative?: PublicCooperativeData;
   produce_type?: ProduceTypeData & { category?: ProduceCategoryData };
   farmer?: PublicFarmerData;
   images?: ListingImageData[];
