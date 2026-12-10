@@ -141,10 +141,20 @@ function ListingCard({ listing }: { listing: ListingData }) {
               : listing.state_or_region}
           </p>
         )}
-        {listing.farmer?.display_name && (
-          <p className="mt-1.5 text-xs text-deep-navy/45">
-            by {listing.farmer.display_name}
+        {/* Phase 6: show cooperative badge or individual farmer name */}
+        {listing.seller_type === "COOPERATIVE" && listing.cooperative ? (
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-deep-navy/60">
+            <span className="inline-flex items-center gap-1 rounded-full bg-agro-green/10 px-2 py-0.5 text-[10px] font-semibold text-agro-green">
+              ✓ Cooperative
+            </span>
+            {listing.cooperative.cooperative_name}
           </p>
+        ) : (
+          listing.farmer?.display_name && (
+            <p className="mt-1.5 text-xs text-deep-navy/45">
+              by {listing.farmer.display_name}
+            </p>
+          )
         )}
 
         <div className="mt-4 flex flex-1 items-end">
