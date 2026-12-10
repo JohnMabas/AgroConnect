@@ -15,6 +15,8 @@ export type ProduceListingStatus =
   | "closed"
   | "expired";
 
+export type ProduceListingSellerType = "INDIVIDUAL_FARMER" | "COOPERATIVE";
+
 export class ProduceListing extends Model<
   InferAttributes<ProduceListing>,
   InferCreationAttributes<ProduceListing>
@@ -43,6 +45,9 @@ export class ProduceListing extends Model<
   declare available_from: CreationOptional<string | null>;
   declare expiry_date: CreationOptional<string | null>;
   declare status: CreationOptional<ProduceListingStatus>;
+  // Phase 6 — Cooperative Upgrade
+  declare seller_type: CreationOptional<ProduceListingSellerType>;
+  declare cooperative_id: CreationOptional<string | null>;
   declare created_at: CreationOptional<Date>;
   declare updated_at: CreationOptional<Date>;
 }
@@ -159,6 +164,16 @@ ProduceListing.init(
       ),
       allowNull: false,
       defaultValue: "draft",
+    },
+    // Phase 6 — Cooperative Upgrade: seller type and cooperative link
+    seller_type: {
+      type: DataTypes.ENUM("INDIVIDUAL_FARMER", "COOPERATIVE"),
+      allowNull: false,
+      defaultValue: "INDIVIDUAL_FARMER",
+    },
+    cooperative_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
     },
     created_at: {
       type: DataTypes.DATE,

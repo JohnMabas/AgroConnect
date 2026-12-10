@@ -67,6 +67,9 @@ import * as createCooperativeStaffAuditLog from "./20261209000002-create-coopera
 import * as createCooperativeProduceIntakes from "./20261209000003-create-cooperative-produce-intakes.js";
 import * as createCooperativeInventoryBatches from "./20261209000004-create-cooperative-inventory-batches.js";
 import * as createInventoryMovementsAndQuality from "./20261209000005-create-inventory-movements-and-quality.js";
+// Cooperative Upgrade Phase 6 — Unified Marketplace
+import * as addSellerTypeToProduceListings from "./20261209000006-add-seller-type-to-produce-listings.js";
+import * as createCooperativeListingTables from "./20261209000007-create-cooperative-listing-tables.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -312,5 +315,13 @@ export const migrations = [
   {
     name: "20261209000005-create-inventory-movements-and-quality",
     ...createInventoryMovementsAndQuality,
+  },
+  {
+    name: "20261209000006-add-seller-type-to-produce-listings",
+    ...addSellerTypeToProduceListings,
+  },
+  {
+    name: "20261209000007-create-cooperative-listing-tables",
+    ...createCooperativeListingTables,
   },
 ];

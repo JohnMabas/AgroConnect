@@ -8,6 +8,10 @@ import { CooperativeProduceIntake } from "./cooperative-produce-intake.model.js"
 import { CooperativeInventoryBatch } from "./cooperative-inventory-batch.model.js";
 import { InventoryMovement } from "./inventory-movement.model.js";
 import { ProduceQualityInspection } from "./produce-quality-inspection.model.js";
+// Cooperative Upgrade Phase 6 — Unified Marketplace
+import { CooperativeListingAllocation } from "./cooperative-listing-allocation.model.js";
+import { ListingFarmerContribution } from "./listing-farmer-contribution.model.js";
+import { FarmerSellingAuthorization } from "./farmer-selling-authorization.model.js";
 import { AgentApplication } from "./agent-application.model.js";
 import { AgentInvitation } from "./agent-invitation.model.js";
 import { AgentProfile } from "./agent-profile.model.js";
@@ -1740,6 +1744,10 @@ export {
   CooperativeInventoryBatch,
   InventoryMovement,
   ProduceQualityInspection,
+  // Cooperative Upgrade Phase 6 — Unified Marketplace
+  CooperativeListingAllocation,
+  ListingFarmerContribution,
+  FarmerSellingAuthorization,
 };
 
 // ─── Cooperative Upgrade Phase 4: Staff associations ──────────────────────────
@@ -1836,6 +1844,78 @@ CooperativeProduceIntake.hasMany(ProduceQualityInspection, {
 ProduceQualityInspection.belongsTo(CooperativeInventoryBatch, {
   foreignKey: "batch_id",
   as: "batch",
+});
+
+// ─── Cooperative Upgrade Phase 6: Marketplace associations ───────────────────
+
+CooperativeProfile.hasMany(ProduceListing, {
+  foreignKey: "cooperative_id",
+  as: "cooperative_listings",
+});
+
+ProduceListing.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+CooperativeListingAllocation.belongsTo(ProduceListing, {
+  foreignKey: "listing_id",
+  as: "listing",
+});
+
+ProduceListing.hasMany(CooperativeListingAllocation, {
+  foreignKey: "listing_id",
+  as: "allocations",
+});
+
+CooperativeListingAllocation.belongsTo(CooperativeInventoryBatch, {
+  foreignKey: "batch_id",
+  as: "batch",
+});
+
+CooperativeInventoryBatch.hasMany(CooperativeListingAllocation, {
+  foreignKey: "batch_id",
+  as: "listing_allocations",
+});
+
+CooperativeListingAllocation.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "farmer_id",
+  as: "farmer",
+});
+
+ListingFarmerContribution.belongsTo(ProduceListing, {
+  foreignKey: "listing_id",
+  as: "listing",
+});
+
+ProduceListing.hasMany(ListingFarmerContribution, {
+  foreignKey: "listing_id",
+  as: "farmer_contributions",
+});
+
+ListingFarmerContribution.belongsTo(CooperativeListingAllocation, {
+  foreignKey: "allocation_id",
+  as: "allocation",
+});
+
+ListingFarmerContribution.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "farmer_id",
+  as: "farmer",
+});
+
+FarmerSellingAuthorization.belongsTo(ProduceListing, {
+  foreignKey: "listing_id",
+  as: "listing",
+});
+
+ProduceListing.hasMany(FarmerSellingAuthorization, {
+  foreignKey: "listing_id",
+  as: "selling_authorizations",
+});
+
+FarmerSellingAuthorization.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "farmer_id",
+  as: "farmer",
 });
 
 // ─── Phase 14: Location associations ──────────────────────────────────────────
