@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
@@ -25,7 +26,7 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import { Alert, Badge, Button, Pagination, Skeleton } from "@/components/ui";
 import { DeliveryRequestDialog } from "./delivery-request-dialog";
 
-type DeliveryMode = "farmer" | "buyer" | "transporter" | "admin";
+type DeliveryMode = "farmer" | "buyer" | "transporter" | "admin" | "cooperative";
 
 interface DeliveryListProps {
   mode: DeliveryMode;
@@ -50,6 +51,10 @@ const PAGE_COPY: Record<DeliveryMode, { title: string; description: string }> = 
     title: "Delivery management",
     description: "Assign transporters and monitor delivery progress.",
   },
+  cooperative: {
+    title: "Cooperative deliveries",
+    description: "Arrange transport and track deliveries for cooperative orders.",
+  },
 };
 
 const TABS: Array<{ value: DeliveryStatus | "all"; label: string }> = [
@@ -66,7 +71,7 @@ const TABS: Array<{ value: DeliveryStatus | "all"; label: string }> = [
 ];
 
 function requiredRole(mode: DeliveryMode): string | undefined {
-  if (mode === "farmer" || mode === "buyer" || mode === "transporter" || mode === "admin") {
+  if (mode === "farmer" || mode === "buyer" || mode === "transporter" || mode === "admin" || mode === "cooperative") {
     return mode;
   }
   return undefined;
@@ -76,6 +81,8 @@ export function DeliveryList({ mode }: DeliveryListProps) {
   const { token, user, loading: authLoading, error: authError } =
     useDashboardAuth(requiredRole(mode));
   const { socket, connectionStatus } = useMessaging();
+  const searchParams = useSearchParams();
+  const initialOrderId = searchParams.get("orderId");
 
   const [deliveries, setDeliveries] = useState<DeliveryData[]>([]);
   const [total, setTotal] = useState(0);
@@ -89,6 +96,7 @@ export function DeliveryList({ mode }: DeliveryListProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [prefillOrderId, setPrefillOrderId] = useState<string | null>(initialOrderId);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -138,6 +146,13 @@ export function DeliveryList({ mode }: DeliveryListProps) {
   }, [load]);
 
   useEffect(() => {
+    if (initialOrderId) {
+      setPrefillOrderId(initialOrderId);
+      setDialogOpen(true);
+    }
+  }, [initialOrderId]);
+
+  useEffect(() => {
     if (!socket) return;
     const onUpdate = () => void load();
     socket.on("delivery:updated", onUpdate);
@@ -167,7 +182,7 @@ export function DeliveryList({ mode }: DeliveryListProps) {
     [deliveries],
   );
 
-  const canCreate = mode === "farmer" || mode === "buyer";
+  const canCreate = mode === "farmer" || mode === "buyer" || mode === "cooperative";
 
   const statCards =
     mode === "admin" && summary
@@ -247,7 +262,7 @@ export function DeliveryList({ mode }: DeliveryListProps) {
               {connectionStatus === "connected" ? "Live updates" : "Reconnecting"}
             </Badge>
             {canCreate && (
-              <Button size="sm" onClick={() => setDialogOpen(true)}>
+              <Button size="sm" onClick={() => { setPrefillOrderId(initialOrderId); setDialogOpen(true); }}>
                 Request delivery
               </Button>
             )}
@@ -441,10 +456,14 @@ export function DeliveryList({ mode }: DeliveryListProps) {
 
       <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
 
-      {dialogOpen && (
+      {dialogOpen && token && (
         <DeliveryRequestDialog
           token={token}
-          onClose={() => setDialogOpen(false)}
+          initialOrderId={prefillOrderId}
+          onClose={() => {
+            setDialogOpen(false);
+            setPrefillOrderId(null);
+          }}
           onCreated={() => void load()}
         />
       )}
