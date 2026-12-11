@@ -407,7 +407,7 @@ async function showOffers(
 
 async function showOrders(actor: TelecomActor): Promise<TelecomFlowResult> {
   if (!actor.userId) return mainMenu(actor, "ussd");
-  const page = await listOrders(actor.userId, { page: 1, limit: menuLimit(), sort: "newest" });
+  const page = await listOrders(actor.userId, { page: 1, limit: menuLimit(), sort: "newest", role: "all" });
   if (page.orders.length === 0) {
     return result("main", {}, `${t("orders.empty", actor)}\n${t("menu.option.exit", actor)}`, true);
   }
@@ -690,7 +690,7 @@ async function handleFarmerInput(
 
   if (menuKey === "farmer_orders" || menuKey === "buyer_orders") {
     if (input === "0") return mainMenu(actor, channel);
-    const page = await listOrders(actor.userId, { page: 1, limit: menuLimit(), sort: "newest" });
+    const page = await listOrders(actor.userId, { page: 1, limit: menuLimit(), sort: "newest", role: "all" });
     if (page.orders.length === 0) {
       return result("main", {}, `${t("orders.empty", actor)}\n${t("menu.option.exit", actor)}`, true);
     }
@@ -853,7 +853,7 @@ async function handleBuyerInput(
 
   if (menuKey === "buyer_orders") {
     if (input === "0") return mainMenu(actor, channel);
-    const page = await listOrders(actor.userId, { page: 1, limit: menuLimit(), sort: "newest" });
+    const page = await listOrders(actor.userId, { page: 1, limit: menuLimit(), sort: "newest", role: "all" });
     if (page.orders.length === 0) {
       return result("main", {}, `${t("orders.empty", actor)}\n${t("menu.option.exit", actor)}`, true);
     }
