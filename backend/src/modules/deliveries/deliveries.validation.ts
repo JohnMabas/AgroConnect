@@ -25,6 +25,7 @@ export const deliveryStatus = z.enum([
 export const CreateDeliverySchema = z
   .object({
     order_id: uuid,
+    transporter_id: uuid.optional(),
     pickup_location: z
       .string()
       .trim()
