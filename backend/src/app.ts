@@ -19,6 +19,8 @@ import { createProduceRouter } from "./modules/produce/produce.routes.js";
 import { createListingsRouter } from "./modules/listings/listings.routes.js";
 import { createBuyerRequestsRouter } from "./modules/buyer-requests/buyer-requests.routes.js";
 import { createMarketplaceRouter } from "./modules/marketplace/marketplace.routes.js";
+import { enquiriesRouter, cooperativeEnquiriesRouter } from "./modules/marketplace/enquiries.routes.js";
+import { cooperativeOrdersRouter } from "./modules/orders/orders.cooperative.routes.js";
 import { createConversationsRouter } from "./modules/messaging/conversations.routes.js";
 import { createMessagesRouter } from "./modules/messaging/messages.routes.js";
 import { createOffersRouter } from "./modules/offers/offers.routes.js";
@@ -138,6 +140,9 @@ export function createApp(
   app.use("/api/profiles", createProfilesRouter());
   app.use("/api/farmers", createFarmersRouter());
   app.use("/api/cooperatives", createCooperativesRouter());
+  app.use("/api/cooperatives/:cooperativeId/enquiries", cooperativeEnquiriesRouter);
+  app.use("/api/cooperatives/:cooperativeId/orders", cooperativeOrdersRouter);
+  app.use("/api/enquiries", enquiriesRouter);
   // Cooperative Upgrade Phase 4 — staff management
   app.use("/api/cooperatives/:id/staff", createCooperativeStaffRouter());
   app.use("/api/staff", createStaffAcceptRouter());
