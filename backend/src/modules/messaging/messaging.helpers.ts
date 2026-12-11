@@ -4,6 +4,7 @@ import {
   ConversationParticipant,
   Message,
   MessageAttachment,
+  ProduceListing,
   User,
 } from "../../database/models/index.js";
 import type {
@@ -100,24 +101,41 @@ export async function assertConversationParticipant(
     transaction,
   });
 
-  const conversation = (
+  let conversation = (
     participation as (ConversationParticipant & {
       conversation?: Conversation;
     }) | null
-  )?.conversation;
+  )?.conversation as Conversation | undefined;
 
-  if (!participation || !conversation) {
-    throw serviceError("Conversation not found.", "NOT_FOUND");
+  if (!conversation) {
+    conversation = (await Conversation.findByPk(conversationId, { transaction })) ?? undefined;
   }
 
-  const participantIds = await getParticipantUserIds(
-    conversationId,
-    transaction,
-  );
+  if (participation && conversation) {
+    const participantIds = await getParticipantUserIds(conversationId, transaction);
+    return { conversation, participantIds, lastReadAt: participation.last_read_at ?? null };
+  }
 
-  return {
-    conversation,
-    participantIds,
-    lastReadAt: participation.last_read_at ?? null,
-  };
+  // Allow authorized cooperative staff to access conversations tied to cooperative listings.
+  if (conversation?.listing_id) {
+    const listing = await ProduceListing.findByPk(conversation.listing_id, { transaction });
+    if (listing?.seller_type === "COOPERATIVE" && listing.cooperative_id) {
+      const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+      try {
+        await assertCoopPermission(userId, listing.cooperative_id, "marketplace.enquiries.respond");
+        // Auto-join as participant so staff replies are visible in existing 1:1 conversation model.
+        await ConversationParticipant.findOrCreate({
+          where: { conversation_id: conversationId, user_id: userId },
+          defaults: { conversation_id: conversationId, user_id: userId, last_read_at: null } as any,
+          transaction,
+        });
+        const participantIds = await getParticipantUserIds(conversationId, transaction);
+        return { conversation, participantIds, lastReadAt: null };
+      } catch {
+        // fall through
+      }
+    }
+  }
+
+  throw serviceError("Conversation not found.", "NOT_FOUND");
 }
