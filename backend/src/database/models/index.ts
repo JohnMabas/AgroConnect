@@ -60,6 +60,8 @@ import { NotificationPreference } from "./notification-preference.model.js";
 import { Offer } from "./offer.model.js";
 import { OfferEvent } from "./offer-event.model.js";
 import { Order } from "./order.model.js";
+import { OrderFarmerAllocation } from "./order-farmer-allocation.model.js";
+import { BuyerEnquiry } from "./buyer-enquiry.model.js";
 import { OrderEvent } from "./order-event.model.js";
 import { OrderFeeDisclosure } from "./order-fee-disclosure.model.js";
 import { OrderItem } from "./order-item.model.js";
@@ -668,6 +670,61 @@ Order.hasMany(OrderEvent, {
 OrderEvent.belongsTo(Order, {
   foreignKey: "order_id",
   as: "order",
+});
+
+Order.hasMany(OrderFarmerAllocation, {
+  foreignKey: "order_id",
+  as: "farmer_allocations",
+  onDelete: "CASCADE",
+});
+
+OrderFarmerAllocation.belongsTo(Order, {
+  foreignKey: "order_id",
+  as: "order",
+});
+
+OrderFarmerAllocation.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+OrderFarmerAllocation.belongsTo(CooperativeManagedFarmer, {
+  foreignKey: "farmer_id",
+  as: "farmer",
+});
+
+OrderFarmerAllocation.belongsTo(CooperativeListingAllocation, {
+  foreignKey: "allocation_id",
+  as: "listing_allocation",
+});
+
+OrderFarmerAllocation.belongsTo(ListingFarmerContribution, {
+  foreignKey: "contribution_id",
+  as: "contribution",
+});
+
+OrderFarmerAllocation.belongsTo(CooperativeInventoryBatch, {
+  foreignKey: "batch_id",
+  as: "batch",
+});
+
+Offer.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
+});
+
+
+
+BuyerEnquiry.belongsTo(User, { foreignKey: "buyer_user_id", as: "buyer" });
+BuyerEnquiry.belongsTo(CooperativeProfile, { foreignKey: "cooperative_id", as: "cooperative" });
+BuyerEnquiry.belongsTo(ProduceListing, { foreignKey: "listing_id", as: "listing" });
+BuyerEnquiry.belongsTo(Conversation, { foreignKey: "conversation_id", as: "conversation" });
+BuyerEnquiry.belongsTo(Offer, { foreignKey: "offer_id", as: "offer" });
+BuyerEnquiry.belongsTo(Order, { foreignKey: "order_id", as: "order" });
+CooperativeProfile.hasMany(BuyerEnquiry, { foreignKey: "cooperative_id", as: "buyer_enquiries" });
+Order.belongsTo(CooperativeProfile, {
+  foreignKey: "cooperative_id",
+  as: "cooperative",
 });
 
 OrderEvent.belongsTo(User, {
@@ -1692,6 +1749,8 @@ export {
   Offer,
   OfferEvent,
   Order,
+  OrderFarmerAllocation,
+  BuyerEnquiry,
   OrderEvent,
   OrderFeeDisclosure,
   OrderItem,

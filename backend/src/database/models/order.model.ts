@@ -34,6 +34,8 @@ export class Order extends Model<
   declare order_number: string;
   declare offer_id: string;
   declare listing_id: CreationOptional<string | null>;
+  declare cooperative_id: CreationOptional<string | null>;
+  declare seller_type: CreationOptional<"FARMER" | "COOPERATIVE">;
   declare buyer_id: string;
   declare farmer_id: string;
   declare quantity: number;
@@ -41,6 +43,7 @@ export class Order extends Model<
   declare unit_price: number;
   declare total_amount: number;
   declare currency: CreationOptional<string>;
+  declare pricing_snapshot: CreationOptional<Record<string, unknown> | null>;
   declare status: CreationOptional<OrderStatus>;
   declare payment_status: CreationOptional<OrderPaymentStatus>;
   declare delivery_terms: CreationOptional<string | null>;
@@ -78,6 +81,15 @@ Order.init(
       type: DataTypes.UUID,
       allowNull: true,
     },
+    cooperative_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    seller_type: {
+      type: DataTypes.ENUM("FARMER", "COOPERATIVE"),
+      allowNull: false,
+      defaultValue: "FARMER",
+    },
     buyer_id: {
       type: DataTypes.UUID,
       allowNull: false,
@@ -106,6 +118,10 @@ Order.init(
       type: DataTypes.STRING(10),
       allowNull: false,
       defaultValue: "NGN",
+    },
+    pricing_snapshot: {
+      type: DataTypes.JSONB,
+      allowNull: true,
     },
     status: {
       type: DataTypes.ENUM(

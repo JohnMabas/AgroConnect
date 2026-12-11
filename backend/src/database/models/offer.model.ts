@@ -24,6 +24,7 @@ export class Offer extends Model<
   declare listing_id: CreationOptional<string | null>;
   declare buyer_request_id: CreationOptional<string | null>;
   declare conversation_id: CreationOptional<string | null>;
+  declare cooperative_id: CreationOptional<string | null>;
   declare buyer_id: string;
   declare farmer_id: string;
   declare created_by: string;
@@ -70,6 +71,10 @@ Offer.init(
       allowNull: true,
     },
     conversation_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    cooperative_id: {
       type: DataTypes.UUID,
       allowNull: true,
     },
