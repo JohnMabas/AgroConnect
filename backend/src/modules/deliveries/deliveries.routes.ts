@@ -11,6 +11,8 @@ import {
   getDeliveryLocationHandler,
   getDeliveryLocationHistoryHandler,
   getDeliverySummaryHandler,
+  getOrderDeliveryHandler,
+  listAvailableTransportersForOrderHandler,
   listDeliveriesHandler,
   reassignTransporterHandler,
   reportDeliveryProblemHandler,
@@ -44,6 +46,8 @@ export function createDeliveriesRouter(): Router {
   router.post("/", deliveryCreateLimiter, createDeliveryHandler);
   router.get("/", listDeliveriesHandler);
   router.get("/summary", requireRoles("admin"), getDeliverySummaryHandler);
+  router.get("/order/:orderId", getOrderDeliveryHandler);
+  router.get("/order/:orderId/available-transporters", listAvailableTransportersForOrderHandler);
 
   router.post("/:id/problem", deliveryActionLimiter, reportDeliveryProblemHandler);
   router.get("/:id/history", getDeliveryHistoryHandler);
@@ -53,13 +57,13 @@ export function createDeliveriesRouter(): Router {
 
   router.patch(
     "/:id/assign",
-    requireRoles("admin"),
+    requireRoles("admin", "farmer", "cooperative"),
     deliveryActionLimiter,
     assignTransporterHandler,
   );
   router.patch(
     "/:id/reassign",
-    requireRoles("admin"),
+    requireRoles("admin", "farmer", "cooperative"),
     deliveryActionLimiter,
     reassignTransporterHandler,
   );

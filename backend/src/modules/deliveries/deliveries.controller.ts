@@ -22,6 +22,7 @@ import {
   getDeliveryLocationHistory,
   getDeliverySummary,
   getOrderDelivery,
+  listAvailableTransportersForOrder,
   listDeliveries,
   listMyDeliveries,
   getMyDeliveryStats,
@@ -115,10 +116,14 @@ export async function createDeliveryHandler(
     }
 
     const delivery = await createDelivery(req.user!.sub, parsed.data);
-    publishDeliveryUpdated(delivery, "created", req.user!.sub);
+    if (delivery.status === "assigned" && delivery.transporter_id) {
+      publishDeliveryUpdated(delivery, "assigned", req.user!.sub);
+    } else {
+      publishDeliveryUpdated(delivery, "created", req.user!.sub);
+    }
     res.status(201).json({
       success: true,
-      message: "Delivery request created.",
+      message: delivery.status === "assigned" ? "Delivery request created and transporter assigned." : "Delivery request created.",
       data: { delivery },
     });
   } catch (err) {
@@ -321,6 +326,25 @@ export async function getOrderDeliveryHandler(
       parsed.data,
     );
     res.json({ success: true, data: { delivery } });
+  } catch (err) {
+    handleServiceError(err, res, next);
+  }
+}
+
+export async function listAvailableTransportersForOrderHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!requireAuth(req, res)) return;
+    const parsed = OrderIdSchema.safeParse(req.params["orderId"]);
+    if (!parsed.success) {
+      res.status(422).json({ success: false, message: "Validation failed.", errors: zodErrorToFields(parsed.error) });
+      return;
+    }
+    const transporters = await listAvailableTransportersForOrder(req.user!.sub, req.user!.roles ?? [], parsed.data);
+    res.json({ success: true, data: { transporters } });
   } catch (err) {
     handleServiceError(err, res, next);
   }
