@@ -51,6 +51,7 @@ import type {
   PaginatedDeliveries,
   UpdateDeliveryLocationResult,
 } from "./deliveries.types.js";
+import type { TransporterProfileData } from "../transporters/transporters.types.js";
 
 const QUANTITY_SCALE = 3;
 const ELIGIBLE_ORDER_STATUSES: OrderStatus[] = [
@@ -58,6 +59,7 @@ const ELIGIBLE_ORDER_STATUSES: OrderStatus[] = [
   "processing",
   "ready_for_delivery",
 ];
+const ASSIGNMENT_ACCEPTANCE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const TERMINAL_DELIVERY_STATUSES: DeliveryStatus[] = [
   "completed",
   "cancelled",
@@ -323,11 +325,23 @@ async function loadDeliveryRow(
   return row;
 }
 
-function assertCanView(
+async function canManageCooperativeOrder(userId: string, order: any): Promise<boolean> {
+  const isCoopOrder = (order as any)?.seller_type === "COOPERATIVE" || !!(order as any)?.cooperative_id;
+  if (!isCoopOrder || !(order as any)?.cooperative_id) return false;
+  const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+  try {
+    await assertCoopPermission(userId, (order as any).cooperative_id, "marketplace.orders.manage");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function assertCanView(
   delivery: Delivery,
   userId: string,
   roles: string[],
-): void {
+): Promise<void> {
   if (roles.includes("admin")) {
     return;
   }
@@ -339,6 +353,8 @@ function assertCanView(
   ) {
     return;
   }
+  const order = await Order.findByPk(delivery.order_id);
+  if (order && await canManageCooperativeOrder(userId, order)) return;
   throw serviceError("Delivery not found.", "NOT_FOUND");
 }
 
@@ -375,9 +391,20 @@ export async function createDelivery(
       if (!order) {
         throw serviceError("Order not found.", "NOT_FOUND");
       }
-      if (order.buyer_id !== userId && order.farmer_id !== userId) {
+      const isCoopOrder = (order as any).seller_type === "COOPERATIVE" || !!(order as any).cooperative_id;
+      let canManage = order.buyer_id === userId || order.farmer_id === userId;
+      if (!canManage && isCoopOrder && (order as any).cooperative_id) {
+        const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+        try {
+          await assertCoopPermission(userId, (order as any).cooperative_id, "marketplace.orders.manage");
+          canManage = true;
+        } catch {
+          canManage = false;
+        }
+      }
+      if (!canManage) {
         throw serviceError(
-          "Only the buyer or farmer for this order can create a delivery request.",
+          "Only the buyer, farmer, or authorized cooperative staff can create a delivery request for this order.",
           "FORBIDDEN",
         );
       }
@@ -492,13 +519,42 @@ export async function createDelivery(
         item?.title ||
         `Produce for order ${order.order_number}`;
 
+      let transporterId: string | null = null;
+      let initialStatus: DeliveryStatus = "pending";
+      let assignedAt: Date | null = null;
+      if (input.transporter_id) {
+        const transporterUser = await User.findByPk(input.transporter_id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!transporterUser || transporterUser.status !== "active") {
+          throw serviceError("Selected transporter is not available.", "INVALID_OPERATION");
+        }
+        const profile = await TransporterProfile.findOne({ where: { user_id: input.transporter_id }, transaction, lock: transaction.LOCK.UPDATE });
+        if (!profile || profile.approval_status !== "approved" || profile.availability_status !== "available") {
+          throw serviceError("Selected transporter is not approved and available.", "INVALID_OPERATION");
+        }
+        if (!transporterCoversLocation(profile.coverage_areas, deliveryLocation)) {
+          throw serviceError("Selected transporter does not cover the delivery location.", "INVALID_OPERATION");
+        }
+        // Prevent conflicting active assignment.
+        const active = await Delivery.findOne({
+          where: { transporter_id: input.transporter_id, status: { [Op.in]: ["assigned", "accepted", "picked_up", "in_transit"] } },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (active) {
+          throw serviceError("Selected transporter already has an active delivery assignment.", "INVALID_OPERATION");
+        }
+        transporterId = input.transporter_id;
+        initialStatus = "assigned";
+        assignedAt = new Date();
+      }
+
       const delivery = await Delivery.create(
         {
           delivery_reference: buildDeliveryReference(),
           order_id: order.id,
           farmer_id: order.farmer_id,
           buyer_id: order.buyer_id,
-          transporter_id: null,
+          transporter_id: transporterId,
           pickup_location: input.pickup_location,
           delivery_location: deliveryLocation,
           pickup_latitude: input.pickup_latitude ?? null,
@@ -514,8 +570,9 @@ export async function createDelivery(
           currency: orderCurrency,
           additional_instructions:
             input.additional_instructions?.trim() || null,
-          status: "pending",
+          status: initialStatus,
           created_by_user_id: userId,
+          assigned_at: assignedAt,
         },
         { transaction },
       );
@@ -525,13 +582,14 @@ export async function createDelivery(
         "created",
         userId,
         null,
-        "pending",
-        "Delivery request created.",
+        initialStatus,
+        transporterId ? "Delivery request created and transporter selected." : "Delivery request created.",
         input.pickup_location,
         {
           order_id: order.id,
           delivery_fee_minor: deliveryFeeMinor,
           currency: orderCurrency,
+          transporter_id: transporterId,
         },
         transaction,
       );
@@ -566,13 +624,23 @@ export async function listDeliveries(
 ): Promise<PaginatedDeliveries> {
   const clauses: WhereOptions[] = [];
   if (!roles.includes("admin")) {
-    clauses.push({
-      [Op.or]: [
-        { buyer_id: userId },
-        { farmer_id: userId },
-        { transporter_id: userId },
-      ],
-    });
+    const coopOrderIds = await sequelize.query<{ id: string }>(
+      `SELECT d.id
+       FROM deliveries d
+       JOIN orders o ON o.id = d.order_id
+       JOIN cooperative_staff cs ON cs.cooperative_id = o.cooperative_id
+       WHERE cs.user_id = :userId AND cs.status = 'active' AND o.cooperative_id IS NOT NULL`,
+      { replacements: { userId }, type: QueryTypes.SELECT }
+    ).catch(() => [] as { id: string }[]);
+    const coopDeliveryIds = coopOrderIds.map((r) => r.id);
+    const ors: any[] = [
+      { buyer_id: userId },
+      { farmer_id: userId },
+      { transporter_id: userId },
+      { created_by_user_id: userId },
+    ];
+    if (coopDeliveryIds.length > 0) ors.push({ id: { [Op.in]: coopDeliveryIds } });
+    clauses.push({ [Op.or]: ors });
   }
   if (filters.status) clauses.push({ status: filters.status });
   if (filters.order_id) clauses.push({ order_id: filters.order_id });
@@ -743,6 +811,66 @@ export async function getDeliveryById(
   return buildDeliveryData(row);
 }
 
+
+function buildTransporterProfileData(row: any): TransporterProfileData {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    business_name: row.business_name,
+    contact_phone: row.contact_phone ?? null,
+    operating_location: row.operating_location ?? null,
+    coverage_areas: row.coverage_areas ?? [],
+    vehicle_type: row.vehicle_type ?? null,
+    vehicle_registration_number: row.vehicle_registration_number ?? null,
+    vehicle_capacity: row.vehicle_capacity ?? null,
+    produce_types: row.produce_types ?? [],
+    availability_status: row.availability_status,
+    approval_status: row.approval_status,
+    approved_by_user_id: row.approved_by_user_id ?? null,
+    approved_at: row.approved_at ?? null,
+    suspended_reason: row.suspended_reason ?? null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    user: row.user ? { id: row.user.id, display_name: row.user.display_name ?? null, status: row.user.status } : undefined,
+  } as TransporterProfileData;
+}
+export async function listAvailableTransportersForOrder(
+  userId: string,
+  roles: string[],
+  orderId: string,
+): Promise<TransporterProfileData[]> {
+  const order = await Order.findByPk(orderId);
+  if (!order) throw serviceError("Order not found.", "NOT_FOUND");
+  const isAdmin = roles.includes("admin");
+  const isParty = order.buyer_id === userId || order.farmer_id === userId;
+  const coopOk = !isAdmin && !isParty ? await canManageCooperativeOrder(userId, order) : false;
+  if (!isAdmin && !isParty && !coopOk) {
+    throw serviceError("You do not have permission to view transporters for this order.", "FORBIDDEN");
+  }
+  const orderStatus = (order.status ?? "pending_payment") as OrderStatus;
+  if (!ELIGIBLE_ORDER_STATUSES.includes(orderStatus) || order.payment_status !== "paid") {
+    return [];
+  }
+  const deliveryLocation = order.delivery_location ?? "";
+  const rows = (await TransporterProfile.findAll({
+    where: { approval_status: "approved", availability_status: "available" },
+    include: [{ model: User, as: "user", attributes: ["id", "display_name", "status"], required: true, where: { status: "active" } }],
+    order: [["created_at", "DESC"], ["id", "ASC"]],
+  })) as any[];
+  // exclude transporters with conflicting active assignment
+  const transporterIds = rows.map((r) => r.user_id).filter(Boolean);
+  const busy = transporterIds.length ? await Delivery.findAll({
+    where: { transporter_id: { [Op.in]: transporterIds }, status: { [Op.in]: ["assigned", "accepted", "picked_up", "in_transit"] } },
+    attributes: ["transporter_id"],
+    raw: true,
+  }) as any[] : [];
+  const busySet = new Set(busy.map((b) => b.transporter_id));
+  return rows
+    .filter((r) => !busySet.has(r.user_id))
+    .filter((r) => !deliveryLocation || transporterCoversLocation(r.coverage_areas, deliveryLocation))
+    .map((r) => buildTransporterProfileData(r));
+}
+
 export async function getOrderDelivery(
   userId: string,
   roles: string[],
@@ -755,6 +883,7 @@ export async function getOrderDelivery(
 
   const isParticipant =
     order.buyer_id === userId || order.farmer_id === userId;
+  const coopOk = await canManageCooperativeOrder(userId, order);
   const delivery = (await Delivery.findOne({
     where: { order_id: orderId },
     include: deliveryIncludes,
@@ -770,7 +899,7 @@ export async function getOrderDelivery(
 
   const isAdmin = roles.includes("admin");
   const isTransporter = delivery.transporter_id === userId;
-  if (!isAdmin && !isParticipant && !isTransporter) {
+  if (!isAdmin && !isParticipant && !isTransporter && !coopOk) {
     throw serviceError("Delivery not found.", "NOT_FOUND");
   }
 
@@ -786,7 +915,7 @@ export async function getDeliveryHistory(
   if (!delivery) {
     throw serviceError("Delivery not found.", "NOT_FOUND");
   }
-  assertCanView(delivery, userId, roles);
+  await assertCanView(delivery, userId, roles);
 
   const events = await DeliveryHistory.findAll({
     where: { delivery_id: id },
@@ -809,12 +938,7 @@ export async function assignTransporter(
   transporterId: string,
   reassign: boolean,
 ): Promise<DeliveryData> {
-  if (!roles.includes("admin")) {
-    throw serviceError(
-      "Only an administrator can assign a transporter.",
-      "FORBIDDEN",
-    );
-  }
+  const isAdmin = roles.includes("admin");
 
   let previousTransporterId: string | null = null;
 
@@ -825,6 +949,15 @@ export async function assignTransporter(
     });
     if (!delivery) {
       throw serviceError("Delivery not found.", "NOT_FOUND");
+    }
+
+    if (!isAdmin) {
+      const order = await Order.findByPk(delivery.order_id, { transaction });
+      const isFarmerOwner = delivery.farmer_id === actorUserId || order?.farmer_id === actorUserId;
+      const canCoopManage = order ? await canManageCooperativeOrder(actorUserId, order) : false;
+      if (!isFarmerOwner && !canCoopManage) {
+        throw serviceError("You do not have permission to assign a transporter for this delivery.", "FORBIDDEN");
+      }
     }
 
     const currentStatus = (delivery.status ?? "pending") as DeliveryStatus;
@@ -890,6 +1023,15 @@ export async function assignTransporter(
         "The selected transporter does not cover the delivery location.",
         "INVALID_OPERATION",
       );
+    }
+
+    const active = await Delivery.findOne({
+      where: { transporter_id: transporterId, id: { [Op.ne]: delivery.id }, status: { [Op.in]: ["assigned", "accepted", "picked_up", "in_transit"] } },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (active) {
+      throw serviceError("Selected transporter already has an active delivery assignment.", "INVALID_OPERATION");
     }
 
     const previousStatus = currentStatus;
@@ -959,6 +1101,13 @@ export async function acceptDelivery(
     if (delivery.status !== "assigned") {
       throw serviceError(
         `A delivery in ${delivery.status} status cannot be accepted.`,
+        "INVALID_OPERATION",
+      );
+    }
+    const assignedAt = delivery.assigned_at ? new Date(delivery.assigned_at).getTime() : null;
+    if (assignedAt && Date.now() - assignedAt > ASSIGNMENT_ACCEPTANCE_WINDOW_MS) {
+      throw serviceError(
+        "This delivery assignment has expired. Please ask the seller to reassign a transporter.",
         "INVALID_OPERATION",
       );
     }
@@ -1075,7 +1224,7 @@ export async function reportDeliveryProblem(
   if (!delivery) {
     throw serviceError("Delivery not found.", "NOT_FOUND");
   }
-  assertCanView(delivery, userId, roles);
+  await assertCanView(delivery, userId, roles);
 
   const isParticipant =
     delivery.buyer_id === userId || delivery.farmer_id === userId;
@@ -1293,7 +1442,7 @@ export async function getDeliveryLocation(
   deliveryId: string,
 ): Promise<DeliveryLocationData> {
   const delivery = await loadDeliveryRow(deliveryId);
-  assertCanView(delivery, userId, roles);
+  await assertCanView(delivery, userId, roles);
   return buildDeliveryLocationData(delivery);
 }
 
@@ -1303,7 +1452,7 @@ export async function getDeliveryLocationHistory(
   deliveryId: string,
 ): Promise<DeliveryLocationHistoryData> {
   const delivery = await loadDeliveryRow(deliveryId);
-  assertCanView(delivery, userId, roles);
+  await assertCanView(delivery, userId, roles);
 
   const pings = await DeliveryLocationPing.findAll({
     where: { delivery_id: deliveryId },
