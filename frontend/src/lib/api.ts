@@ -1720,6 +1720,7 @@ export interface OfferData {
   listing_id: string | null;
   buyer_request_id: string | null;
   conversation_id: string | null;
+  cooperative_id?: string | null;
   buyer_id: string;
   farmer_id: string;
   created_by: string;
@@ -1917,11 +1918,30 @@ export interface OrderPaymentSummary {
   updated_at: string;
 }
 
+export interface OrderFarmerAllocationData {
+  id: string;
+  farmer_id: string;
+  farmer_display_name: string;
+  farmer_internal_id: string | null;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  line_total: number;
+  currency: string;
+  status: string;
+  contribution_id: string;
+  allocation_id: string;
+  batch_id: string;
+  authorization_id: string | null;
+}
+
 export interface OrderData {
   id: string;
   order_number: string;
   offer_id: string;
   listing_id: string | null;
+  cooperative_id?: string | null;
+  seller_type?: "FARMER" | "COOPERATIVE";
   buyer_id: string;
   farmer_id: string;
   quantity: number;
@@ -1947,6 +1967,7 @@ export interface OrderData {
   item?: OrderItemData;
   reservation?: OrderReservationData;
   payments?: OrderPaymentSummary[];
+  farmer_allocations?: OrderFarmerAllocationData[];
   created_at: string;
   updated_at: string;
 }
@@ -2101,6 +2122,54 @@ export const offersApi = {
     }),
 };
 
+export interface BuyerEnquiryData {
+  id: string;
+  enquiry_reference: string;
+  buyer_user_id: string;
+  cooperative_id: string;
+  listing_id: string;
+  conversation_id: string | null;
+  offer_id: string | null;
+  order_id: string | null;
+  subject: string | null;
+  message: string;
+  requested_quantity: number | null;
+  unit: string | null;
+  preferred_price: number | null;
+  currency: string | null;
+  status: string;
+  responded_at: string | null;
+  closed_at: string | null;
+  close_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  buyer?: { id: string; display_name: string | null };
+  listing?: { id: string; title: string; status?: string; seller_type?: string; cooperative_id?: string | null };
+}
+
+export const enquiriesApi = {
+  create: (token: string, data: { listing_id: string; message: string; quantity?: number; unit_price_offer?: number }) =>
+    request<{ success: boolean; data: { enquiry: BuyerEnquiryData; conversation: { id: string } } }>("/enquiries", {
+      method: "POST",
+      body: JSON.stringify(data),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  listMine: (token: string) =>
+    request<{ success: boolean; data: { enquiries: BuyerEnquiryData[] } | BuyerEnquiryData[] }>("/enquiries/mine", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  listForCooperative: (token: string, cooperativeId: string, params: { status?: string } = {}) =>
+    request<{ success: boolean; data: { enquiries: BuyerEnquiryData[] } }>(withQuery(`/cooperatives/${encodeURIComponent(cooperativeId)}/enquiries`, params), {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  updateStatus: (token: string, cooperativeId: string, enquiryId: string, status: string) =>
+    request<{ success: boolean; data: { enquiry: BuyerEnquiryData } }>(`/cooperatives/${cooperativeId}/enquiries/${enquiryId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+};
+
 export const ordersApi = {
   create: (token: string, offerId: string) =>
     request<{ success: boolean; message: string; data: { order: OrderData } }>(
@@ -2114,6 +2183,11 @@ export const ordersApi = {
   list: (token: string, params: ListOrdersParams = {}) =>
     request<{ success: boolean; data: PaginatedOrdersData }>(
       withQuery("/orders", params),
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+  listForCooperative: (token: string, cooperativeId: string, params: ListOrdersParams = {}) =>
+    request<{ success: boolean; data: PaginatedOrdersData }>(
+      withQuery(`/cooperatives/${encodeURIComponent(cooperativeId)}/orders`, params),
       { headers: { Authorization: `Bearer ${token}` } },
     ),
   get: (token: string, orderId: string) =>
@@ -2524,6 +2598,7 @@ export interface ReportDeliveryProblemPayload {
 
 export interface CreateDeliveryPayload {
   order_id: string;
+  transporter_id?: string;
   pickup_location: string;
   delivery_location?: string;
   pickup_latitude?: number;
@@ -2664,7 +2739,12 @@ export const deliveriesApi = {
     ),
   getForOrder: (token: string, orderId: string) =>
     request<{ success: boolean; data: { delivery: DeliveryData } }>(
-      `/orders/${encodeURIComponent(orderId)}/delivery`,
+      `/deliveries/order/${encodeURIComponent(orderId)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ),
+  getAvailableTransportersForOrder: (token: string, orderId: string) =>
+    request<{ success: boolean; data: { transporters: TransporterProfileData[] } }>(
+      `/deliveries/order/${encodeURIComponent(orderId)}/available-transporters`,
       { headers: { Authorization: `Bearer ${token}` } },
     ),
   history: (token: string, id: string) =>
