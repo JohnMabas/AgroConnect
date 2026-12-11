@@ -35,7 +35,7 @@ export class Order extends Model<
   declare offer_id: string;
   declare listing_id: CreationOptional<string | null>;
   declare cooperative_id: CreationOptional<string | null>;
-  declare seller_type: CreationOptional<"FARMER" | "COOPERATIVE">;
+  declare seller_type: CreationOptional<"INDIVIDUAL_FARMER" | "COOPERATIVE">;
   declare buyer_id: string;
   declare farmer_id: string;
   declare quantity: number;
@@ -86,9 +86,9 @@ Order.init(
       allowNull: true,
     },
     seller_type: {
-      type: DataTypes.ENUM("FARMER", "COOPERATIVE"),
+      type: DataTypes.ENUM("INDIVIDUAL_FARMER", "COOPERATIVE"),
       allowNull: false,
-      defaultValue: "FARMER",
+      defaultValue: "INDIVIDUAL_FARMER",
     },
     buyer_id: {
       type: DataTypes.UUID,

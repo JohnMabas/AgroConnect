@@ -1023,71 +1023,86 @@ export async function acceptOffer(
   id: string,
 ): Promise<OfferData & { order_id?: string | null }> {
   let createdOrderId: string | null = null;
-  await sequelize.transaction(async (transaction) => {
-    const offer = await findOfferForUpdate(id, transaction);
-    await assertParticipant(offer, userId);
-    await expireIfNeeded(offer, transaction);
+  let acceptedOfferId: string | null = null;
+  try {
+    await sequelize.transaction(async (transaction) => {
+      const offer = await findOfferForUpdate(id, transaction);
+      await assertParticipant(offer, userId);
+      await expireIfNeeded(offer, transaction);
 
-    const coopId = (offer as any).cooperative_id ?? null;
-    const actingAsCoopSeller = coopId ? await canActAsCooperativeSeller(userId, coopId) : false;
-    const isRecipient = recipientOf(offer) === userId || (actingAsCoopSeller && offer.created_by === offer.buyer_id);
-    if (!isRecipient) {
-      throw serviceError("Only the offer recipient can accept this offer.", "FORBIDDEN");
-    }
-    if ((offer.status ?? "pending") !== "pending") {
-      // idempotent if already accepted and order exists
-      if (offer.status === "accepted") {
-        const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction });
-        createdOrderId = existing?.id ?? null;
-        return;
+      const coopId = (offer as any).cooperative_id ?? null;
+      const actingAsCoopSeller = coopId ? await canActAsCooperativeSeller(userId, coopId) : false;
+      const isRecipient = recipientOf(offer) === userId || (actingAsCoopSeller && offer.created_by === offer.buyer_id);
+      if (!isRecipient) {
+        throw serviceError("Only the offer recipient can accept this offer.", "FORBIDDEN");
       }
-      throw serviceError(
-        `Only pending offers can be accepted. This offer is ${offer.status}.`,
-        "INVALID_OPERATION",
+      if ((offer.status ?? "pending") !== "pending") {
+        // idempotent if already accepted and order exists
+        if (offer.status === "accepted") {
+          const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction });
+          createdOrderId = existing?.id ?? null;
+          acceptedOfferId = offer.id;
+          return;
+        }
+        throw serviceError(
+          `Only pending offers can be accepted. This offer is ${offer.status}.`,
+          "CONFLICT",
+        );
+      }
+
+      const listing = offer.listing_id ? await loadListing(offer.listing_id, transaction, true) : null;
+      const context: OfferContext = {
+        listing,
+        buyerRequest: offer.buyer_request_id
+          ? await loadBuyerRequest(offer.buyer_request_id, transaction, true)
+          : null,
+        buyerId: offer.buyer_id,
+        farmerId: offer.farmer_id,
+        unit: offer.unit,
+        currency: offer.currency,
+      };
+      assertContextActive(context, offer.quantity);
+
+      await offer.update(
+        { status: "accepted", accepted_at: new Date() },
+        { transaction },
       );
-    }
+      await recordOfferEvent(
+        offer,
+        "accepted",
+        userId,
+        "pending",
+        "accepted",
+        { accepted_quantity: Number(offer.quantity) },
+        transaction,
+      );
 
-    const listing = offer.listing_id ? await loadListing(offer.listing_id, transaction, true) : null;
-    const context: OfferContext = {
-      listing,
-      buyerRequest: offer.buyer_request_id
-        ? await loadBuyerRequest(offer.buyer_request_id, transaction, true)
-        : null,
-      buyerId: offer.buyer_id,
-      farmerId: offer.farmer_id,
-      unit: offer.unit,
-      currency: offer.currency,
-    };
-    assertContextActive(context, offer.quantity);
-
-    await offer.update(
-      { status: "accepted", accepted_at: new Date() },
-      { transaction },
-    );
-    await recordOfferEvent(
-      offer,
-      "accepted",
-      userId,
-      "pending",
-      "accepted",
-      { accepted_quantity: Number(offer.quantity) },
-      transaction,
-    );
-
-    // Create order atomically for accepted listing offers (Phase 7 requires order creation on acceptance).
-    if (listing) {
-      const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction, lock: transaction.LOCK.UPDATE });
-      if (existing) {
-        createdOrderId = existing.id;
-      } else {
-        const { createOrderFromAcceptedOfferTx } = await import("../orders/orders.service.js");
-        const order = await createOrderFromAcceptedOfferTx(userId, offer.id, transaction);
-        createdOrderId = order.id;
+      // Create order atomically for accepted listing offers (Phase 7 requires order creation on acceptance).
+      if (listing) {
+        const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction, lock: transaction.LOCK.UPDATE });
+        if (existing) {
+          createdOrderId = existing.id;
+        } else {
+          const { createOrderFromAcceptedOfferTx } = await import("../orders/orders.service.js");
+          const order = await createOrderFromAcceptedOfferTx(userId, offer.id, transaction);
+          createdOrderId = order.id;
+        }
       }
+      acceptedOfferId = offer.id;
+    });
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code && ["NOT_FOUND", "FORBIDDEN", "INVALID_OPERATION", "CONFLICT"].includes(code)) {
+      throw error;
     }
-  });
+    console.error("acceptOffer failed", { offerId: id, userId, error });
+    throw serviceError(
+      (error as Error)?.message || "Unable to accept offer right now.",
+      "INVALID_OPERATION",
+    );
+  }
 
-  const data = buildOfferData(await loadOfferRow(id)) as OfferData & { order_id?: string | null };
+  const data = buildOfferData(await loadOfferRow(acceptedOfferId ?? id)) as OfferData & { order_id?: string | null };
   data.order_id = createdOrderId;
   return data;
 }

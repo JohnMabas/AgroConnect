@@ -83,7 +83,7 @@ export interface OrderData {
   offer_id: string;
   listing_id: string | null;
   cooperative_id?: string | null;
-  seller_type?: "FARMER" | "COOPERATIVE";
+  seller_type?: "INDIVIDUAL_FARMER" | "COOPERATIVE";
   buyer_id: string;
   farmer_id: string;
   quantity: number;

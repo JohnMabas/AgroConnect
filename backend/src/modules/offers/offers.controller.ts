@@ -75,8 +75,18 @@ function handleServiceError(
         .status(422)
         .json({ success: false, error: { message: error.message } });
       return;
+    case "CONFLICT":
+      res
+        .status(409)
+        .json({ success: false, error: { message: error.message } });
+      return;
     default:
-      next(err);
+      console.error("Unhandled offer error:", error);
+      res.status(500).json({
+        success: false,
+        error: { message: error.message || "Internal server error" },
+      });
+      return;
   }
 }
 
@@ -85,16 +95,25 @@ function notifyOffer(
   action: OfferEventAction,
   actorUserId: string | null,
 ): void {
-  const participantUserIds = [offer.buyer_id, offer.farmer_id];
-  for (const participantUserId of participantUserIds) {
-    emitToUser(participantUserId, "offer:updated", { action, offer });
+  try {
+    const participantUserIds = [offer.buyer_id, offer.farmer_id];
+    for (const participantUserId of participantUserIds) {
+      emitToUser(participantUserId, "offer:updated", { action, offer });
+    }
+    publishOfferEvent({
+      action,
+      offer,
+      actor_user_id: actorUserId,
+      participant_user_ids: participantUserIds,
+    });
+  } catch (error) {
+    console.error("Offer notification side effect failed", {
+      offerId: offer.id,
+      action,
+      actorUserId,
+      error,
+    });
   }
-  publishOfferEvent({
-    action,
-    offer,
-    actor_user_id: actorUserId,
-    participant_user_ids: participantUserIds,
-  });
 }
 
 export async function createOfferHandler(
@@ -222,6 +241,14 @@ export async function acceptOfferHandler(req: Request, res: Response, next: Next
     notifyOffer(offer as OfferData, "accepted", req.user!.sub);
     res.json({ success: true, message: "Offer accepted.", data: { offer } });
   } catch (err) {
+    const error = err as Error & { code?: string };
+    console.error("acceptOfferHandler failed", {
+      offerId: req.params["id"],
+      userId: req.user?.sub ?? null,
+      code: error.code ?? null,
+      message: error.message,
+      stack: error.stack,
+    });
     handleServiceError(err, res, next);
   }
 }
