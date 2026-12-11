@@ -12,6 +12,8 @@ export type NotificationType =
   | "call_missed"
   | "order_created"
   | "order_cancelled"
+  | "enquiry_received"
+  | "enquiry_responded"
   | "payment_successful"
   | "payment_failed"
   | "reservation_expiring"

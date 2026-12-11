@@ -80,6 +80,8 @@ export function isCategoryEnabled(
       return preference.offers_enabled;
     case "new_message":
     case "call_missed":
+    case "enquiry_received":
+    case "enquiry_responded":
       return preference.messages_enabled;
     case "order_created":
     case "order_cancelled":

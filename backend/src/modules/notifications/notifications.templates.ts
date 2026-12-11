@@ -107,6 +107,16 @@ function subjectFor(
                 variables.message ? `: ${variables.message}` : "."
               }`,
       };
+    case "enquiry_received":
+      return {
+        title: "New buyer enquiry",
+        message: `${actor(variables)} sent an enquiry${variables.produce_name ? ` about ${variables.produce_name}` : ""}.`,
+      };
+    case "enquiry_responded":
+      return {
+        title: "Enquiry update",
+        message: `${actor(variables)} updated your enquiry${variables.reason ? `: ${variables.reason}` : "."}`,
+      };
     case "call_missed":
       return {
         title: "Missed call",
