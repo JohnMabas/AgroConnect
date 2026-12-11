@@ -54,6 +54,7 @@ export async function reserveInventoryForOrder(
   order: Order,
   listing: ProduceListing,
   transaction: Transaction,
+  _options?: { cooperative?: boolean },
 ): Promise<InventoryReservation> {
   const quantity = normalizeDecimal(order.quantity, QUANTITY_SCALE);
   const available = normalizeDecimal(listing.available_quantity, QUANTITY_SCALE);
@@ -140,6 +141,7 @@ export async function releaseReservationForOrder(
   if (!listing) {
     throw serviceError("Listing not found for reservation.", "INVALID_OPERATION");
   }
+
 
   const quantity = normalizeDecimal(reservation.quantity, QUANTITY_SCALE);
   const restorable = isProduceFresh(listing) && isListingActive(listing);
@@ -244,27 +246,68 @@ export async function consumeReservationForOrder(
     throw serviceError("Listing not found for reservation.", "INVALID_OPERATION");
   }
 
-  const quantity = normalizeDecimal(reservation.quantity, QUANTITY_SCALE);
-  const updated = await sequelize.query<{ id: string }>(
-    `UPDATE produce_listings
-     SET reserved_quantity = reserved_quantity - :quantity::numeric,
-         sold_quantity = sold_quantity + :quantity::numeric,
-         updated_at = NOW()
-     WHERE id = :listingId
-       AND reserved_quantity >= :quantity::numeric
-     RETURNING id`,
-    {
-      replacements: { listingId: listing.id, quantity },
-      transaction,
-      type: QueryTypes.SELECT,
-    },
-  );
-
-  if (updated.length === 0) {
-    throw serviceError(
-      "The reservation could not be consumed.",
-      "INVALID_OPERATION",
+  const isCooperative = (order as any).seller_type === "COOPERATIVE" || !!(order as any).cooperative_id;
+  if (!isCooperative) {
+    const quantity = normalizeDecimal(reservation.quantity, QUANTITY_SCALE);
+    const updated = await sequelize.query<{ id: string }>(
+      `UPDATE produce_listings
+       SET reserved_quantity = reserved_quantity - :quantity::numeric,
+           sold_quantity = sold_quantity + :quantity::numeric,
+           updated_at = NOW()
+       WHERE id = :listingId
+         AND reserved_quantity >= :quantity::numeric
+       RETURNING id`,
+      {
+        replacements: { listingId: listing.id, quantity },
+        transaction,
+        type: QueryTypes.SELECT,
+      },
     );
+
+    if (updated.length === 0) {
+      throw serviceError(
+        "The reservation could not be consumed.",
+        "INVALID_OPERATION",
+      );
+    }
+  } else {
+    const quantity = normalizeDecimal(reservation.quantity, QUANTITY_SCALE);
+    await sequelize.query(
+      `UPDATE produce_listings
+       SET reserved_quantity = GREATEST(reserved_quantity - :quantity::numeric, 0),
+           sold_quantity = sold_quantity + :quantity::numeric,
+           updated_at = NOW()
+       WHERE id = :listingId`,
+      { replacements: { listingId: listing.id, quantity }, transaction, type: QueryTypes.UPDATE },
+    );
+
+    const { OrderFarmerAllocation, CooperativeInventoryBatch, InventoryMovement } = await import("../../database/models/index.js");
+    const rows = await OrderFarmerAllocation.findAll({ where: { order_id: order.id, status: "reserved" }, transaction, lock: transaction.LOCK.UPDATE });
+    for (const row of rows) {
+      const batch = await CooperativeInventoryBatch.findByPk(row.batch_id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (batch) {
+        const qty = normalizeDecimal(row.quantity, QUANTITY_SCALE);
+        const batchReserved = normalizeDecimal((batch as any).reserved_quantity ?? 0, QUANTITY_SCALE);
+        const batchSold = normalizeDecimal((batch as any).sold_quantity ?? 0, QUANTITY_SCALE);
+        const newReserved = subtractDecimal(batchReserved, qty, QUANTITY_SCALE);
+        const newSold = addDecimal(batchSold, qty, QUANTITY_SCALE);
+        const prevAvail = Number((batch as any).available_quantity ?? 0);
+        await batch.update({ reserved_quantity: newReserved as any, sold_quantity: newSold as any }, { transaction });
+        await InventoryMovement.create({
+          batch_id: (batch as any).id,
+          cooperative_id: row.cooperative_id,
+          actor_user_id: null,
+          movement_type: "sell",
+          quantity_change: -Number(qty),
+          previous_available: prevAvail,
+          new_available: prevAvail,
+          reason: "Cooperative order payment confirmed",
+          reference_id: order.id,
+          reference_type: "order",
+        } as any, { transaction });
+      }
+      await row.update({ status: "fulfilled" }, { transaction });
+    }
   }
 
   await reservation.update(
@@ -294,6 +337,12 @@ export async function restoreConsumedReservationForRefund(
   });
   if (!listing) {
     return null;
+  }
+
+  const isCooperative = (order as any).seller_type === "COOPERATIVE" || !!(order as any).cooperative_id;
+  if (isCooperative) {
+    // Cooperative refunds are not fully settled in Phase 7; keep reservation consumed state untouched.
+    return reservation;
   }
 
   const quantity = normalizeDecimal(reservation.quantity, QUANTITY_SCALE);
@@ -408,6 +457,16 @@ export async function expireReservations(limit = 100): Promise<number> {
       );
       if (!released) {
         return false;
+      }
+
+      if ((order as any).seller_type === "COOPERATIVE" || (order as any).cooperative_id) {
+        const { releaseCooperativeAllocationsForOrder } = await import("./cooperative-order-allocation.service.js");
+        await releaseCooperativeAllocationsForOrder({
+          orderId: order.id,
+          actorUserId: null,
+          reason: "reservation_expired",
+          transaction,
+        });
       }
 
       const previousStatus = order.status ?? "pending_payment";
