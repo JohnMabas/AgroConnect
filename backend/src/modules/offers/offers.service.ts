@@ -3,7 +3,6 @@ import {
   Op,
   QueryTypes,
   type Includeable,
-  type Order,
   type Transaction,
 } from "sequelize";
 import {
@@ -12,11 +11,13 @@ import {
   ConversationParticipant,
   Offer,
   OfferEvent,
+  Order,
   ProduceListing,
   User,
   sequelize,
 } from "../../database/models/index.js";
 import type { OfferStatus } from "../../database/models/offer.model.js";
+
 import {
   compareDecimal,
   multiplyDecimal,
@@ -106,6 +107,7 @@ function buildOfferData(row: OfferRow): OfferData {
     listing_id: row.listing_id ?? null,
     buyer_request_id: row.buyer_request_id ?? null,
     conversation_id: row.conversation_id ?? null,
+    cooperative_id: (row as any).cooperative_id ?? row.listing?.cooperative_id ?? null,
     buyer_id: row.buyer_id,
     farmer_id: row.farmer_id,
     created_by: row.created_by,
@@ -239,9 +241,37 @@ async function loadOfferRow(
   return offer;
 }
 
-function assertParticipant(offer: Offer, userId: string): void {
-  if (offer.buyer_id !== userId && offer.farmer_id !== userId) {
-    throw serviceError("Offer not found.", "NOT_FOUND");
+async function canActAsCooperativeSeller(userId: string, cooperativeId: string | null | undefined): Promise<boolean> {
+  if (!cooperativeId) return false;
+  const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+  try {
+    await assertCoopPermission(userId, cooperativeId, "marketplace.offers.manage");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function assertParticipant(offer: Offer, userId: string, transaction?: Transaction): Promise<void> {
+  if (offer.buyer_id === userId || offer.farmer_id === userId) return;
+  if (await canActAsCooperativeSeller(userId, (offer as any).cooperative_id)) return;
+  throw serviceError("Offer not found.", "NOT_FOUND");
+}
+
+async function assertCanActAsSeller(offer: OfferRow | Offer, userId: string): Promise<void> {
+  const coopId = (offer as any).cooperative_id ?? (offer as any).listing?.cooperative_id ?? null;
+  if (coopId) {
+    if (await canActAsCooperativeSeller(userId, coopId)) return;
+    throw serviceError("Only authorized cooperative staff can manage this offer.", "FORBIDDEN");
+  }
+  if (offer.farmer_id !== userId) {
+    throw serviceError("Only the offer recipient can perform this action.", "FORBIDDEN");
+  }
+}
+
+async function assertCanActAsBuyer(offer: Offer, userId: string): Promise<void> {
+  if (offer.buyer_id !== userId) {
+    throw serviceError("Only the offer recipient can perform this action.", "FORBIDDEN");
   }
 }
 
@@ -360,6 +390,7 @@ async function validateConversation(
   context: {
     listingId: string | null;
     buyerRequestId: string | null;
+    cooperativeId: string | null;
   },
   transaction: Transaction,
 ): Promise<void> {
@@ -377,7 +408,18 @@ async function validateConversation(
   });
   const participantIds = participants.map((participant) => participant.user_id);
 
-  if (!participantIds.includes(userId)) {
+  // Cooperative staff may act through conversations attached to cooperative context.
+  let allowed = participantIds.includes(userId);
+  if (!allowed && context.cooperativeId) {
+    const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+    try {
+      await assertCoopPermission(userId, context.cooperativeId, "marketplace.offers.manage");
+      allowed = true;
+    } catch {
+      allowed = false;
+    }
+  }
+  if (!allowed) {
     throw serviceError("Conversation not found.", "NOT_FOUND");
   }
 
@@ -454,6 +496,9 @@ function assertContextActive(
         "The requested quantity exceeds the listing's available quantity.",
         "INVALID_OPERATION",
       );
+    }
+    if (listing.seller_type === "COOPERATIVE" && !listing.cooperative_id) {
+      throw serviceError("Cooperative listing is missing cooperative context.", "INVALID_OPERATION");
     }
   }
 
@@ -739,6 +784,7 @@ export async function createOffer(
 ): Promise<OfferData> {
   const offerId = await sequelize.transaction(async (transaction) => {
     const context = await resolveCreateContext(userId, input, transaction);
+    const listing = context.listing;
 
     if (input.conversation_id) {
       await validateConversation(
@@ -747,6 +793,7 @@ export async function createOffer(
         {
           listingId: input.listing_id ?? null,
           buyerRequestId: input.buyer_request_id ?? null,
+          cooperativeId: listing?.cooperative_id ?? null,
         },
         transaction,
       );
@@ -759,6 +806,7 @@ export async function createOffer(
         listing_id: input.listing_id ?? null,
         buyer_request_id: input.buyer_request_id ?? null,
         conversation_id: input.conversation_id ?? null,
+        cooperative_id: context.listing?.seller_type === "COOPERATIVE" ? (context.listing.cooperative_id ?? null) : null,
         buyer_id: context.buyerId,
         farmer_id: context.farmerId,
         created_by: userId,
@@ -804,7 +852,7 @@ export async function getOfferById(
 ): Promise<OfferData> {
   await expireOffers();
   const offer = await loadOfferRow(id);
-  assertParticipant(offer, userId);
+  await assertParticipant(offer, userId);
   return buildOfferData(offer);
 }
 
@@ -819,12 +867,19 @@ async function queryOffers(
   await expireOffers();
 
   const conditions: Array<Record<string | symbol, unknown>> = [];
-  const roleWhere =
-    filters.role === "buyer"
-      ? { buyer_id: userId }
-      : filters.role === "farmer"
-        ? { farmer_id: userId }
-        : { [Op.or]: [{ buyer_id: userId }, { farmer_id: userId }] };
+  let roleWhere: any;
+  if (filters.role === "buyer") roleWhere = { buyer_id: userId };
+  else if (filters.role === "farmer") roleWhere = { farmer_id: userId };
+  else if (filters.role === "cooperative") {
+    const coopId = (filters as any).cooperative_id;
+    if (!coopId) throw serviceError("cooperative_id is required for cooperative role.", "INVALID_OPERATION");
+    await canActAsCooperativeSeller(userId, coopId); // permission gate
+    const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+    await assertCoopPermission(userId, coopId, "marketplace.offers.view");
+    roleWhere = { cooperative_id: coopId };
+  } else {
+    roleWhere = { [Op.or]: [{ buyer_id: userId }, { farmer_id: userId }] };
+  }
 
   conditions.push(roleWhere);
 
@@ -857,12 +912,9 @@ async function queryOffers(
       ? conditions[0]
       : { [Op.and]: conditions };
 
-  const order: Order =
+  const order: any =
     filters.sort === "expiring_soon"
-      ? [
-          ["expires_at", "ASC"],
-          ["created_at", "ASC"],
-        ]
+      ? [["expires_at", "ASC"], ["created_at", "ASC"]]
       : [["created_at", "DESC"]];
 
   const { count, rows } = await Offer.findAndCountAll({
@@ -891,6 +943,14 @@ export async function listOffers(
   return queryOffers(userId, filters);
 }
 
+export async function listOffersForCooperative(
+  userId: string,
+  cooperativeId: string,
+  filters: ListOffersQuery,
+): Promise<PaginatedOffers> {
+  return queryOffers(userId, { ...filters, role: "cooperative" as any, cooperative_id: cooperativeId } as any);
+}
+
 export async function listOffersForListing(
   userId: string,
   listingId: string,
@@ -901,12 +961,14 @@ export async function listOffersForListing(
     throw serviceError("Listing not found.", "NOT_FOUND");
   }
   if (listing.farmer_user_id !== userId) {
-    throw serviceError(
-      "You do not have permission to view offers for this listing.",
-      "FORBIDDEN",
-    );
+    if (!(listing.seller_type === "COOPERATIVE" && listing.cooperative_id && await canActAsCooperativeSeller(userId, listing.cooperative_id))) {
+      throw serviceError(
+        "You do not have permission to view offers for this listing.",
+        "FORBIDDEN",
+      );
+    }
   }
-  return queryOffers(userId, filters, { listing_id: listingId });
+  return queryOffers(userId, { ...filters, role: (listing.seller_type === "COOPERATIVE" && listing.cooperative_id) ? "cooperative" as any : (filters.role ?? "farmer") as any, cooperative_id: listing.cooperative_id ?? undefined } as any, { listing_id: listingId });
 }
 
 export async function listOffersForBuyerRequest(
@@ -933,7 +995,7 @@ export async function getOfferHistory(
 ): Promise<OfferHistory> {
   await expireOffers();
   const offer = await loadOfferRow(id);
-  assertParticipant(offer, userId);
+  await assertParticipant(offer, userId);
 
   const rootOfferId = offer.root_offer_id ?? offer.id;
   const offers = (await Offer.findAll({
@@ -959,29 +1021,35 @@ export async function getOfferHistory(
 export async function acceptOffer(
   userId: string,
   id: string,
-): Promise<OfferData> {
+): Promise<OfferData & { order_id?: string | null }> {
+  let createdOrderId: string | null = null;
   await sequelize.transaction(async (transaction) => {
     const offer = await findOfferForUpdate(id, transaction);
-    assertParticipant(offer, userId);
+    await assertParticipant(offer, userId);
     await expireIfNeeded(offer, transaction);
 
-    if (recipientOf(offer) !== userId) {
-      throw serviceError(
-        "Only the offer recipient can accept this offer.",
-        "FORBIDDEN",
-      );
+    const coopId = (offer as any).cooperative_id ?? null;
+    const actingAsCoopSeller = coopId ? await canActAsCooperativeSeller(userId, coopId) : false;
+    const isRecipient = recipientOf(offer) === userId || (actingAsCoopSeller && offer.created_by === offer.buyer_id);
+    if (!isRecipient) {
+      throw serviceError("Only the offer recipient can accept this offer.", "FORBIDDEN");
     }
     if ((offer.status ?? "pending") !== "pending") {
+      // idempotent if already accepted and order exists
+      if (offer.status === "accepted") {
+        const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction });
+        createdOrderId = existing?.id ?? null;
+        return;
+      }
       throw serviceError(
         `Only pending offers can be accepted. This offer is ${offer.status}.`,
         "INVALID_OPERATION",
       );
     }
 
+    const listing = offer.listing_id ? await loadListing(offer.listing_id, transaction, true) : null;
     const context: OfferContext = {
-      listing: offer.listing_id
-        ? await loadListing(offer.listing_id, transaction, true)
-        : null,
+      listing,
       buyerRequest: offer.buyer_request_id
         ? await loadBuyerRequest(offer.buyer_request_id, transaction, true)
         : null,
@@ -1005,9 +1073,23 @@ export async function acceptOffer(
       { accepted_quantity: Number(offer.quantity) },
       transaction,
     );
+
+    // Create order atomically for accepted listing offers (Phase 7 requires order creation on acceptance).
+    if (listing) {
+      const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction, lock: transaction.LOCK.UPDATE });
+      if (existing) {
+        createdOrderId = existing.id;
+      } else {
+        const { createOrderFromAcceptedOfferTx } = await import("../orders/orders.service.js");
+        const order = await createOrderFromAcceptedOfferTx(userId, offer.id, transaction);
+        createdOrderId = order.id;
+      }
+    }
   });
 
-  return buildOfferData(await loadOfferRow(id));
+  const data = buildOfferData(await loadOfferRow(id)) as OfferData & { order_id?: string | null };
+  data.order_id = createdOrderId;
+  return data;
 }
 
 export async function rejectOffer(
@@ -1016,14 +1098,14 @@ export async function rejectOffer(
 ): Promise<OfferData> {
   await sequelize.transaction(async (transaction) => {
     const offer = await findOfferForUpdate(id, transaction);
-    assertParticipant(offer, userId);
+    await assertParticipant(offer, userId);
     await expireIfNeeded(offer, transaction);
 
-    if (recipientOf(offer) !== userId) {
-      throw serviceError(
-        "Only the offer recipient can reject this offer.",
-        "FORBIDDEN",
-      );
+    const coopId = (offer as any).cooperative_id ?? null;
+    const actingAsCoopSeller = coopId ? await canActAsCooperativeSeller(userId, coopId) : false;
+    const isRecipient = recipientOf(offer) === userId || (actingAsCoopSeller && offer.created_by === offer.buyer_id);
+    if (!isRecipient) {
+      throw serviceError("Only the offer recipient can reject this offer.", "FORBIDDEN");
     }
     if ((offer.status ?? "pending") !== "pending") {
       throw serviceError(
@@ -1056,10 +1138,13 @@ export async function withdrawOffer(
 ): Promise<OfferData> {
   await sequelize.transaction(async (transaction) => {
     const offer = await findOfferForUpdate(id, transaction);
-    assertParticipant(offer, userId);
+    await assertParticipant(offer, userId);
     await expireIfNeeded(offer, transaction);
 
-    if (offer.created_by !== userId) {
+    const coopId = (offer as any).cooperative_id ?? null;
+    const actingAsCoopSeller = coopId ? await canActAsCooperativeSeller(userId, coopId) : false;
+    const isCreator = offer.created_by === userId || (actingAsCoopSeller && offer.created_by !== offer.buyer_id);
+    if (!isCreator) {
       throw serviceError(
         "Only the offer creator can withdraw this offer.",
         "FORBIDDEN",
@@ -1097,7 +1182,7 @@ export async function counterOffer(
 ): Promise<{ offer: OfferData; countered_offer: OfferData }> {
   const createdId = await sequelize.transaction(async (transaction) => {
     const parent = await findOfferForUpdate(id, transaction);
-    assertParticipant(parent, userId);
+    await assertParticipant(parent, userId);
     await expireIfNeeded(parent, transaction);
 
     if ((parent.status ?? "pending") !== "pending") {
@@ -1105,6 +1190,12 @@ export async function counterOffer(
         `Only pending offers can be countered. This offer is ${parent.status}.`,
         "INVALID_OPERATION",
       );
+    }
+    const coopId = (parent as any).cooperative_id ?? null;
+    const actingAsCoopSeller = coopId ? await canActAsCooperativeSeller(userId, coopId) : false;
+    const isRecipient = recipientOf(parent) === userId || (actingAsCoopSeller && parent.created_by === parent.buyer_id);
+    if (!isRecipient && !(actingAsCoopSeller && parent.created_by === userId)) {
+      throw serviceError("Only the offer recipient can counter this offer.", "FORBIDDEN");
     }
 
     const context = await resolveCounterContext(
@@ -1123,6 +1214,7 @@ export async function counterOffer(
         listing_id: parent.listing_id ?? null,
         buyer_request_id: parent.buyer_request_id ?? null,
         conversation_id: parent.conversation_id ?? null,
+        cooperative_id: (parent as any).cooperative_id ?? context.listing?.cooperative_id ?? null,
         buyer_id: parent.buyer_id,
         farmer_id: parent.farmer_id,
         created_by: userId,

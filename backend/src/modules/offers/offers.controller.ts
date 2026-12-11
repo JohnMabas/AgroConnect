@@ -16,6 +16,7 @@ import {
   getOfferHistory,
   listOffers,
   listOffersForBuyerRequest,
+  listOffersForCooperative,
   listOffersForListing,
   rejectOffer,
   withdrawOffer,
@@ -212,11 +213,18 @@ function offerActionHandler(
   };
 }
 
-export const acceptOfferHandler = offerActionHandler(
-  acceptOffer,
-  "Offer accepted.",
-  "accepted",
-);
+export async function acceptOfferHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!requireAuth(req, res)) return;
+    const id = parseOfferId(req, res);
+    if (!id) return;
+    const offer = await acceptOffer(req.user!.sub, id);
+    notifyOffer(offer as OfferData, "accepted", req.user!.sub);
+    res.json({ success: true, message: "Offer accepted.", data: { offer } });
+  } catch (err) {
+    handleServiceError(err, res, next);
+  }
+}
 
 export const rejectOfferHandler = offerActionHandler(
   rejectOffer,
