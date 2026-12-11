@@ -32,6 +32,7 @@ export interface OfferData {
   listing_id: string | null;
   buyer_request_id: string | null;
   conversation_id: string | null;
+  cooperative_id: string | null;
   buyer_id: string;
   farmer_id: string;
   created_by: string;

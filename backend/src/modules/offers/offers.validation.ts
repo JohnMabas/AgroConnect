@@ -138,7 +138,8 @@ export const ListOffersQuerySchema = z
         "expired",
       ])
       .optional(),
-    role: z.enum(["buyer", "farmer"]).optional(),
+    role: z.enum(["buyer", "farmer", "cooperative", "all"]).optional(),
+    cooperative_id: z.string().uuid("cooperative_id must be a valid UUID.").optional(),
     direction: z.enum(["sent", "received"]).optional(),
     listing_id: z.string().uuid("listing_id must be a valid UUID.").optional(),
     buyer_request_id: z
