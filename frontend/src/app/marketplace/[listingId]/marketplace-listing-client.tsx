@@ -159,41 +159,32 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
   const [contacting, setContacting] = useState(false);
   const [contactError, setContactError] = useState("");
 
-  // Hydrate token from sessionStorage on client (guests have no token)
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const stored = sessionStorage.getItem("access_token");
-      setToken(stored);
-      setUserId(getUserIdFromToken(stored));
-    }
+    let mounted = true;
+    (async () => {
+      try {
+        const session = await (await import("@/lib/session")).loadSession();
+        if (!mounted) return;
+        setToken(session?.token ?? null);
+        setUserId(session?.user.id ?? null);
+      } catch {
+        if (!mounted) return;
+        setToken(null); setUserId(null);
+      }
+    })();
+    return () => { mounted = false; };
   }, []);
 
-  const loadListing = useCallback(
-    async (tok: string | null, id: string) => {
+  const loadListing = useCallback(async (id: string) => {
       setLoading(true);
       setError("");
       try {
-        // token is optional — works for guests too
-        const res = await marketplaceApi.getListing(tok, id);
+        const res = await marketplaceApi.getListing(token, id);
         setListing(res.data.listing);
         setSelectedImage(0);
       } catch (err) {
         const e = err as ApiError;
-        if (e.status === 401) {
-          // Clear a stale token and retry without it
-          setToken(null);
-          if (typeof window !== "undefined") {
-            sessionStorage.removeItem("access_token");
-          }
-          // Retry once as a guest
-          try {
-            const retry = await marketplaceApi.getListing(null, id);
-            setListing(retry.data.listing);
-            setSelectedImage(0);
-          } catch {
-            setError("This listing is no longer available.");
-          }
-        } else if (e.status === 404) {
+        if (e.status === 404) {
           setError("This listing is no longer available or could not be found.");
         } else {
           setError(e.message || "Failed to load listing.");
@@ -201,12 +192,11 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
       } finally {
         setLoading(false);
       }
-    },
-    [],
-  );
+    }, [token]);
 
   const handleContact = useCallback(async () => {
-    if (!token || !userId || !listing) return;
+    if (!userId || !listing) return;
+    if (!token) { router.push('/login?redirect=' + encodeURIComponent('/marketplace/' + listing.id)); return; }
     if (listing.farmer_user_id === userId) {
       setContactError("This is your own listing.");
       return;
@@ -239,7 +229,7 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
     if (!listingId) return;
     // token may still be null at this point (not yet hydrated) —
     // loadListing accepts null and works without auth.
-    void loadListing(token, listingId);
+    void loadListing(listingId);
   }, [listingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {

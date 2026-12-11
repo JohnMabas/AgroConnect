@@ -138,6 +138,27 @@ function parseEmailVerificationExpirySeconds(): number {
   return 900;
 }
 
+function parseSameSite(value: string | undefined, fallback: "lax" | "strict" | "none"): "lax" | "strict" | "none" {
+  const raw = (optionalString(value) ?? fallback).toLowerCase();
+  if (raw === "lax" || raw === "strict" || raw === "none") return raw;
+  throw new Error(`Invalid COOKIE_SAME_SITE: "${raw}". Expected lax, strict, or none.`);
+}
+
+function parseCookieDomain(value: string | undefined): string | undefined {
+  const raw = optionalString(value);
+  return raw;
+}
+
+function durationToMs(raw: string, name: string): number {
+  const match = raw.match(/^(\d+)([smhd])$/);
+  if (!match) throw new Error(`Invalid ${name}: "${raw}"`);
+  const n = Number(match[1]);
+  const unit = match[2] ?? "d";
+  const mult: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return n * (mult[unit] ?? 86_400_000);
+}
+
+
 function parseAiProvider(value: string | undefined): "dev" | "openai_compatible" {
   const provider = optionalString(value) ?? "dev";
   if (provider !== "dev" && provider !== "openai_compatible") {
@@ -274,6 +295,27 @@ export const env = Object.freeze({
         "dev-refresh-secret-change-in-production"),
   JWT_REFRESH_EXPIRES_IN:
     optionalString(process.env.JWT_REFRESH_EXPIRES_IN) ?? "7d",
+
+  // ─── Auth cookies ───────────────────────────────────────────────────────────
+  COOKIE_SECURE: parseBoolean("COOKIE_SECURE", process.env.COOKIE_SECURE, NODE_ENV === "production"),
+  COOKIE_SAME_SITE: (() => {
+    const defaultSameSite = NODE_ENV === "production" ? "none" : "lax";
+    const v = parseSameSite(process.env.COOKIE_SAME_SITE, defaultSameSite);
+    const secure = parseBoolean("COOKIE_SECURE", process.env.COOKIE_SECURE, NODE_ENV === "production");
+    if (v === "none" && !secure) throw new Error("COOKIE_SAME_SITE=none requires COOKIE_SECURE=true.");
+    return v;
+  })(),
+  COOKIE_DOMAIN: parseCookieDomain(process.env.COOKIE_DOMAIN),
+  ACCESS_TOKEN_COOKIE_NAME: optionalString(process.env.ACCESS_TOKEN_COOKIE_NAME) ?? "access_token",
+  REFRESH_TOKEN_COOKIE_NAME: optionalString(process.env.REFRESH_TOKEN_COOKIE_NAME) ?? "refresh_token",
+  ACCESS_TOKEN_MAX_AGE_MS: (() => {
+    const raw = optionalString(process.env.JWT_ACCESS_EXPIRES_IN) ?? "15m";
+    return durationToMs(raw, "JWT_ACCESS_EXPIRES_IN");
+  })(),
+  REFRESH_TOKEN_MAX_AGE_MS: (() => {
+    const raw = optionalString(process.env.JWT_REFRESH_EXPIRES_IN) ?? "7d";
+    return durationToMs(raw, "JWT_REFRESH_EXPIRES_IN");
+  })(),
 
   // ─── OTP ────────────────────────────────────────────────────────────────────
   OTP_EXPIRES_IN_SECONDS: parsePositiveInt(

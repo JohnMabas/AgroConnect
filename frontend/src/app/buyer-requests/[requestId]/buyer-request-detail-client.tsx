@@ -129,7 +129,7 @@ export default function BuyerRequestDetailClient({ requestId }: { requestId: str
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const t = sessionStorage.getItem("access_token");
+    const t = null;
     setToken(t);
     if (t) setCurrentUserId(getUserIdFromToken(t));
   }, []);

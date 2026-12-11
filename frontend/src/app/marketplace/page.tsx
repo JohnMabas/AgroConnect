@@ -190,7 +190,7 @@ function ListingSkeleton() {
 export default function MarketplacePage() {
   // Read token from sessionStorage — may be null for guests
   const [token] = useState<string | null>(() =>
-    typeof window !== "undefined" ? sessionStorage.getItem("access_token") : null,
+    typeof window !== "undefined" ? null : null,
   );
 
   const [categories, setCategories] = useState<ProduceCategoryData[]>([]);

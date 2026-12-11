@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import { env } from "../config/env.js";
 import {
   verifyAccessToken,
   type AccessTokenPayload,
@@ -23,22 +24,31 @@ declare module "express-serve-static-core" {
  * On success: attaches `req.user` (with live roles) and calls next().
  * On failure: responds with 401 and does not call next().
  */
+function getAccessToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+  const cookieToken = (req as any).cookies?.[env.ACCESS_TOKEN_COOKIE_NAME];
+  if (typeof cookieToken === "string" && cookieToken.trim()) return cookieToken.trim();
+  return null;
+}
+
 export async function authenticate(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const authHeader = req.headers.authorization;
+  const token = getAccessToken(req);
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!token) {
     res.status(401).json({
       success: false,
-      error: { message: "Authentication required. Provide a Bearer token." },
+      error: { message: "Authentication required." },
     });
     return;
   }
-
-  const token = authHeader.slice(7).trim();
 
   let payload: AccessTokenPayload;
   try {
@@ -77,14 +87,12 @@ export async function optionalAuthenticate(
   _res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const authHeader = req.headers.authorization;
+  const token = getAccessToken(req);
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!token) {
     next();
     return;
   }
-
-  const token = authHeader.slice(7).trim();
 
   try {
     const payload = verifyAccessToken(token);

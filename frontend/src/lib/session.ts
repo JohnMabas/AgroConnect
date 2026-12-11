@@ -1,6 +1,6 @@
-import { ApiError, authApi, type SafeUser } from "@/lib/api";
+import { ApiError, authApi, setAuthTokenGetter, type SafeUser } from "@/lib/api";
 
-export const ACCESS_TOKEN_KEY = "access_token";
+export const ACCESS_TOKEN_KEY = "access_token"; // legacy cleanup only
 
 const ROLE_PRIORITY = [
   "admin",
@@ -25,19 +25,26 @@ export interface SessionData {
   user: SafeUser;
 }
 
+// In-memory only (no localStorage/sessionStorage auth source). HTTP-only cookies are the real auth.
+let memoryAccessToken: string | null = null;
+setAuthTokenGetter(() => memoryAccessToken);
+
 export function getStoredAccessToken(): string | null {
   if (typeof window === "undefined") return null;
-  return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  try { sessionStorage.removeItem(ACCESS_TOKEN_KEY); } catch {}
+  return memoryAccessToken;
 }
 
 export function storeAccessToken(token: string): void {
   if (typeof window === "undefined") return;
-  sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+  memoryAccessToken = token;
+  try { sessionStorage.removeItem(ACCESS_TOKEN_KEY); } catch {}
 }
 
 export function clearAccessToken(): void {
   if (typeof window === "undefined") return;
-  sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  memoryAccessToken = null;
+  try { sessionStorage.removeItem(ACCESS_TOKEN_KEY); } catch {}
 }
 
 export interface AccessTokenClaims {
@@ -95,30 +102,23 @@ let inFlightRefresh: Promise<SessionData | null> | null = null;
 let sessionEpoch = 0;
 
 async function fetchSession(epoch: number): Promise<SessionData | null> {
-  const stored = getStoredAccessToken();
-  if (!stored) return null;
-
   try {
-    const res = await authApi.me(stored);
+    const res = await authApi.me();
     if (epoch !== sessionEpoch) return null;
-    return { token: stored, user: res.data.user };
+    const token = getStoredAccessToken() || "cookie-session";
+    return { token, user: res.data.user };
   } catch (err) {
     if ((err as ApiError).status !== 401) {
       throw err;
     }
     if (epoch !== sessionEpoch) return null;
-
-    // Share the refresh with any proactive/expiry refresh in flight.
     return refreshSession();
   }
 }
 
 /**
- * Load the current session from sessionStorage. A 401 triggers one refresh
- * attempt using the HttpOnly refresh cookie.
- *
- * Concurrent callers share a single in-flight request so navigating between
- * authenticated views cannot fan out into duplicate `/auth/me` calls.
+ * Load the current session using HTTP-only auth cookies.
+ * A 401 triggers one refresh attempt. Concurrent callers share one in-flight request.
  */
 export function loadSession(): Promise<SessionData | null> {
   if (inFlightSession) return inFlightSession;
@@ -145,8 +145,9 @@ export function refreshSession(): Promise<SessionData | null> {
       const refreshed = await authApi.refresh();
       if (epoch !== sessionEpoch) return null;
       storeAccessToken(refreshed.data.access_token);
+      storeAccessToken(refreshed.data.access_token || "cookie-session");
       return {
-        token: refreshed.data.access_token,
+        token: refreshed.data.access_token || "cookie-session",
         user: refreshed.data.user,
       };
     } catch {

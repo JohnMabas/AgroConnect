@@ -21,6 +21,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 import {
   clearAccessToken,
+  getStoredAccessToken,
   loadSession,
   refreshSession,
   signOut,
@@ -37,10 +38,10 @@ describe("loadSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearAccessToken();
+    sessionStorage.clear();
   });
 
   it("deduplicates concurrent calls into a single /auth/me request", async () => {
-    storeAccessToken("token-1");
     let resolveMe: (value: unknown) => void = () => {};
     mocks.me.mockReturnValue(
       new Promise((resolve) => {
@@ -56,13 +57,12 @@ describe("loadSession", () => {
     resolveMe({ data: { user } });
     const [firstResult, secondResult] = await Promise.all([first, second]);
 
-    expect(firstResult).toEqual({ token: "token-1", user });
+    expect(firstResult?.user).toEqual(user);
     expect(secondResult).toEqual(firstResult);
     expect(mocks.me).toHaveBeenCalledTimes(1);
   });
 
   it("starts a fresh request after the previous load settles", async () => {
-    storeAccessToken("token-1");
     mocks.me.mockResolvedValue({ data: { user } });
 
     await loadSession();
@@ -71,8 +71,7 @@ describe("loadSession", () => {
     expect(mocks.me).toHaveBeenCalledTimes(2);
   });
 
-  it("refreshes once on a 401 and stores the new access token", async () => {
-    storeAccessToken("expired-token");
+  it("refreshes once on a 401 and keeps session in memory (no sessionStorage token)", async () => {
     const unauthorized = Object.assign(new Error("Unauthorized"), { status: 401 });
     mocks.me.mockRejectedValue(unauthorized);
     mocks.refresh.mockResolvedValue({
@@ -85,12 +84,13 @@ describe("loadSession", () => {
 
     expect(mocks.me).toHaveBeenCalledTimes(1);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
-    expect(firstResult).toEqual({ token: "fresh-token", user });
+    expect(firstResult?.user).toEqual(user);
     expect(secondResult).toEqual(firstResult);
-    expect(sessionStorage.getItem("access_token")).toBe("fresh-token");
+    expect(sessionStorage.getItem("access_token")).toBeNull();
+    expect(getStoredAccessToken()).toBe("fresh-token");
   });
 
-  it("clears the stored token when refresh fails", async () => {
+  it("clears in-memory token when refresh fails", async () => {
     storeAccessToken("expired-token");
     const unauthorized = Object.assign(new Error("Unauthorized"), { status: 401 });
     mocks.me.mockRejectedValue(unauthorized);
@@ -99,6 +99,7 @@ describe("loadSession", () => {
     const result = await loadSession();
 
     expect(result).toBeNull();
+    expect(getStoredAccessToken()).toBeNull();
     expect(sessionStorage.getItem("access_token")).toBeNull();
   });
 });
@@ -107,6 +108,7 @@ describe("refreshSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearAccessToken();
+    sessionStorage.clear();
   });
 
   it("deduplicates concurrent refreshes", async () => {
@@ -125,7 +127,7 @@ describe("refreshSession", () => {
     resolveRefresh({ data: { access_token: "fresh-token", user } });
     const [firstResult, secondResult] = await Promise.all([first, second]);
 
-    expect(firstResult).toEqual({ token: "fresh-token", user });
+    expect(firstResult?.user).toEqual(user);
     expect(secondResult).toEqual(firstResult);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
@@ -144,6 +146,7 @@ describe("refreshSession", () => {
     resolveRefresh({ data: { access_token: "late-token", user } });
 
     await expect(pending).resolves.toBeNull();
+    expect(getStoredAccessToken()).toBeNull();
     expect(sessionStorage.getItem("access_token")).toBeNull();
   });
 });

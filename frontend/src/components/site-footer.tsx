@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { CookieSettingsButton } from "@/components/cookie-settings-button";
 
 const platformLinks = [
   { label: "Marketplace", href: "/marketplace" },
@@ -110,7 +111,10 @@ export function SiteFooter() {
         {/* Bottom bar */}
         <div className="mt-12 flex flex-col gap-3 border-t border-deep-navy/10 pt-6 text-xs text-deep-navy/50 sm:flex-row sm:items-center sm:justify-between">
           <p>&copy; 2026 AgroConnect. All rights reserved.</p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy-policy" className="hover:text-agro-green">Privacy Policy</Link>
+            <Link href="/cookie-policy" className="hover:text-agro-green">Cookie Policy</Link>
+            <CookieSettingsButton className="hover:text-agro-green" />
             <span>Connecting Agriculture. Empowering Markets.</span>
           </div>
         </div>

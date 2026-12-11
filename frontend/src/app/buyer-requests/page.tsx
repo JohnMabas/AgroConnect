@@ -160,7 +160,7 @@ function RequestSkeleton() {
 
 export default function BuyerRequestsPage() {
   const [token] = useState<string | null>(() =>
-    typeof window !== "undefined" ? sessionStorage.getItem("access_token") : null,
+    typeof window !== "undefined" ? null : null,
   );
 
   const [categories, setCategories] = useState<ProduceCategoryData[]>([]);

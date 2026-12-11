@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import type { ZodError } from "zod";
 import { env } from "../../config/env.js";
+import { clearAuthCookies, getCookieNames, setAuthCookies } from "./auth.cookies.js";
 import {
   RegisterSchema,
   VerifyPhoneSchema,
@@ -26,34 +27,7 @@ import {
   getCurrentUser,
 } from "./auth.service.js";
 
-const REFRESH_TOKEN_COOKIE = "refresh_token";
-
-// Cookie options used when setting the refresh token.
-function cookieOptions(maxAgeMs: number) {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict" as const,
-    maxAge: maxAgeMs,
-    path: "/api/auth",
-  };
-}
-
-function refreshTokenMaxAge(): number {
-  // Parse JWT_REFRESH_EXPIRES_IN (e.g. "7d") to milliseconds.
-  const raw = process.env.JWT_REFRESH_EXPIRES_IN ?? "7d";
-  const match = raw.match(/^(\d+)([smhd])$/);
-  if (!match) return 7 * 24 * 60 * 60 * 1000;
-  const n = parseInt(match[1] ?? "7", 10);
-  const u = match[2] ?? "d";
-  const ms: Record<string, number> = {
-    s: 1000,
-    m: 60_000,
-    h: 3_600_000,
-    d: 86_400_000,
-  };
-  return n * (ms[u] ?? 86_400_000);
-}
+const { access: ACCESS_TOKEN_COOKIE, refresh: REFRESH_TOKEN_COOKIE } = getCookieNames();
 
 function zodErrorToFields(err: ZodError) {
   return err.errors.map((e) => ({
@@ -297,7 +271,7 @@ export async function resetPassword(
     }
 
     await resetUserPassword(parsed.data);
-    res.clearCookie(REFRESH_TOKEN_COOKIE, { path: "/api/auth" });
+    clearAuthCookies(res);
     res.json({
       success: true,
       message: "Password reset successful. Please sign in with your new password.",
@@ -333,12 +307,10 @@ export async function login(
     const userAgent = req.headers["user-agent"];
     const result = await loginUser(parsed.data, userAgent);
 
-    // Set refresh token in an HttpOnly cookie.
-    res.cookie(
-      REFRESH_TOKEN_COOKIE,
-      result.refresh_token,
-      cookieOptions(refreshTokenMaxAge()),
-    );
+    setAuthCookies(res, {
+      accessToken: result.access_token,
+      refreshToken: result.refresh_token,
+    });
 
     res.json({
       success: true,
@@ -346,8 +318,6 @@ export async function login(
       data: {
         user: result.user,
         access_token: result.access_token,
-        // Do not include the raw refresh token in the response body —
-        // it is only available via the HttpOnly cookie.
       },
     });
   } catch (err) {
@@ -392,12 +362,10 @@ export async function refresh(
   next: NextFunction,
 ): Promise<void> {
   try {
-    // Read the refresh token from the HttpOnly cookie.
-    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE] as
-      | string
-      | undefined;
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE] as string | undefined;
 
     if (!rawRefreshToken) {
+      clearAuthCookies(res);
       res.status(401).json({
         success: false,
         error: { message: "No refresh token. Please log in." },
@@ -408,12 +376,10 @@ export async function refresh(
     const userAgent = req.headers["user-agent"];
     const result = await refreshSession(rawRefreshToken, userAgent);
 
-    // Rotate the cookie with the new refresh token.
-    res.cookie(
-      REFRESH_TOKEN_COOKIE,
-      result.refresh_token,
-      cookieOptions(refreshTokenMaxAge()),
-    );
+    setAuthCookies(res, {
+      accessToken: result.access_token,
+      refreshToken: result.refresh_token,
+    });
 
     res.json({
       success: true,
@@ -422,8 +388,7 @@ export async function refresh(
   } catch (err) {
     const e = err as Error & { code?: string };
     if (e.code === "INVALID_TOKEN" || e.code === "NOT_FOUND") {
-      // Clear the stale cookie.
-      res.clearCookie(REFRESH_TOKEN_COOKIE, { path: "/api/auth" });
+      clearAuthCookies(res);
       res.status(401).json({ success: false, error: { message: e.message } });
       return;
     }
@@ -439,15 +404,13 @@ export async function logout(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE] as
-      | string
-      | undefined;
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE] as string | undefined;
 
     if (rawRefreshToken) {
       await logoutUser(rawRefreshToken);
     }
 
-    res.clearCookie(REFRESH_TOKEN_COOKIE, { path: "/api/auth" });
+    clearAuthCookies(res);
     res.json({ success: true, message: "Logged out." });
   } catch (err) {
     next(err);
@@ -469,7 +432,7 @@ export async function logoutAll(
     }
 
     await logoutAllSessions(req.user.sub);
-    res.clearCookie(REFRESH_TOKEN_COOKIE, { path: "/api/auth" });
+    clearAuthCookies(res);
     res.json({ success: true, message: "All sessions logged out." });
   } catch (err) {
     next(err);

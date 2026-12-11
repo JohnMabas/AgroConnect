@@ -37,7 +37,7 @@ export class ApiError extends Error {
 export function uploadFormData<T>(
   path: string,
   formData: FormData,
-  token: string,
+  token?: string | null,
   onProgress?: (percent: number) => void,
   options: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<T> {
@@ -77,7 +77,8 @@ export function uploadFormData<T>(
 
     xhr.open("POST", `${API_BASE}${path}`);
     xhr.withCredentials = true;
-    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    const resolvedToken = token || authTokenGetter?.() || null;
+    if (resolvedToken) xhr.setRequestHeader("Authorization", `Bearer ${resolvedToken}`);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
@@ -149,6 +150,11 @@ export function uploadFormData<T>(
 const isFormData = (body: BodyInit | null | undefined): boolean =>
   typeof FormData !== "undefined" && body instanceof FormData;
 
+let authTokenGetter: (() => string | null) | null = null;
+export function setAuthTokenGetter(getter: (() => string | null) | null) {
+  authTokenGetter = getter;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -157,11 +163,24 @@ async function request<T>(
   const res = await fetch(url, {
     ...options,
     credentials: "include", // send/receive HttpOnly cookies
-    headers: {
-      // Let the browser set the multipart boundary for FormData uploads.
-      ...(isFormData(options.body) ? {} : { "Content-Type": "application/json" }),
-      ...(options.headers ?? {}),
-    },
+    headers: (() => {
+      const h: Record<string, string> = {
+        ...(isFormData(options.body) ? {} : { "Content-Type": "application/json" }),
+      };
+      const incoming = (options.headers ?? {}) as Record<string, string>;
+      const incomingAuth = incoming.Authorization || incoming.authorization;
+      if (incomingAuth && incomingAuth !== "Bearer cookie-session" && incomingAuth !== "Bearer null" && incomingAuth !== "Bearer undefined") {
+        h.Authorization = incomingAuth;
+      } else {
+        const t = authTokenGetter?.();
+        if (t && t !== "cookie-session") h.Authorization = `Bearer ${t}`;
+      }
+      for (const [k,v] of Object.entries(incoming)) {
+        if (k.toLowerCase() === "authorization") continue;
+        h[k] = v as string;
+      }
+      return h;
+    })(),
   });
 
   const body = await res.json().catch(() => ({}));
@@ -346,10 +365,10 @@ export const authApi = {
     return request("/auth/logout", { method: "POST" });
   },
 
-  me(accessToken: string): Promise<MeResponse> {
-    return request("/auth/me", {
+  me(accessToken?: string): Promise<MeResponse> {
+    return request("/auth/me", accessToken ? {
       headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    } : {});
   },
 };
 

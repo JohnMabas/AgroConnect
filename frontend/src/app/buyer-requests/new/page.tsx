@@ -98,7 +98,7 @@ export default function NewBuyerRequestPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const t = sessionStorage.getItem("access_token");
+    const t = null;
     setToken(t);
     setTokenReady(true);
   }, []);

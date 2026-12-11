@@ -17,7 +17,7 @@ import { ListingImage } from "@/components/listings/listing-image";
 
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
-  return sessionStorage.getItem("access_token");
+  return null;
 }
 
 function excerpt(text: string | null, max = 100): string {
