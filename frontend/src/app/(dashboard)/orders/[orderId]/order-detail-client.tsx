@@ -8,9 +8,11 @@ import { CardSkeleton, LineSkeleton } from "@/components/dashboard/skeleton";
 import { useDashboardAuth } from "@/hooks/useDashboardAuth";
 import {
   ApiError,
+  deliveriesApi,
   ordersApi,
   paymentsApi,
   toArray,
+  type DeliveryData,
   type OrderData,
   type OrderEventData,
   type OrderFeeDisclosureData,
@@ -21,6 +23,7 @@ import {
   type PaymentStatus,
   type RefundData,
 } from "@/lib/api";
+import { DeliveryRequestDialog } from "@/components/deliveries/delivery-request-dialog";
 
 type StatusUpdate = Extract<
   OrderStatus,
@@ -181,9 +184,11 @@ function DetailSkeleton() {
 
 export default function OrderDetailClient({ orderId }: { orderId: string }) {
   const { token, user, loading: authLoading, error: authError } = useDashboardAuth();
+  const activeRole = user?.roles.includes("cooperative") ? "cooperative" : user?.roles.includes("farmer") ? "farmer" : user?.roles.includes("buyer") ? "buyer" : "user";
   const { socket } = useMessaging();
   const [order, setOrder] = useState<OrderData | null>(null);
   const [secondary, setSecondary] = useState<OrderSecondaryData | null>(null);
+  const [delivery, setDelivery] = useState<DeliveryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
@@ -192,18 +197,20 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
   const [actionNotice, setActionNotice] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [arrangeOpen, setArrangeOpen] = useState(false);
 
   const loadOrderData = useCallback(
     async (accessToken: string, id: string) => {
       const orderResponse = await ordersApi.get(accessToken, id);
       const loadedOrder = orderResponse.data.order;
 
-      const [historyResult, reservationResult, paymentsResult, feesResult] =
+      const [historyResult, reservationResult, paymentsResult, feesResult, deliveryResult] =
         await Promise.allSettled([
           ordersApi.history(accessToken, id),
           ordersApi.reservation(accessToken, id),
           ordersApi.payments(accessToken, id),
           ordersApi.feeDisclosures(accessToken, id),
+          deliveriesApi.getForOrder(accessToken, id),
         ]);
 
       const payments = settledValue(paymentsResult)?.data.payments ?? [];
@@ -221,6 +228,7 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
 
       return {
         order: loadedOrder,
+        delivery: settledValue(deliveryResult)?.data.delivery ?? null,
         events: settledValue(historyResult)?.data.history.events ?? [],
         reservation: settledValue(reservationResult)?.data.reservation ?? null,
         payments,
@@ -239,6 +247,7 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
         if (!active) return;
         setOrder(data.order);
         setSecondary(data);
+        setDelivery(data.delivery);
         setError("");
         setLoading(false);
       })
@@ -262,6 +271,7 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
           if (!active) return;
           setOrder(data.order);
           setSecondary(data);
+          setDelivery(data.delivery);
         })
         .catch(() => undefined);
     };
@@ -358,15 +368,16 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
     );
   }
 
+  const isCooperativeOrder = order.seller_type === "COOPERATIVE" || !!order.cooperative_id;
   const isFarmer = !!user && user.roles.includes("farmer") && user.id === order.farmer_id;
   const isBuyer = !!user && user.roles.includes("buyer") && user.id === order.buyer_id;
   const isParticipant = !!user && (user.id === order.farmer_id || user.id === order.buyer_id);
-  const nextFarmerTransition = isFarmer
+  const nextFarmerTransition = (!isCooperativeOrder && isFarmer)
     ? FARMER_TRANSITIONS.find((transition) => transition.from === order.status)
     : undefined;
   const canComplete = isBuyer && order.status === "delivered";
   const canCancel =
-    isParticipant &&
+    isBuyer &&
     (order.status === "pending_payment" || order.status === "payment_failed");
   const showPayNow =
     isBuyer &&
@@ -484,6 +495,41 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
                   </li>
                 ))}
               </ul>
+            )}
+          </Section>
+
+          <Section title="Delivery">
+            {delivery ? (
+              <div className="space-y-3 text-sm text-deep-navy/70">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-deep-navy">{delivery.delivery_reference}</p>
+                    <p className="mt-1 text-xs text-deep-navy/55">Status: {statusText(delivery.status)}{delivery.transporter?.display_name ? ` · Transporter: ${delivery.transporter.display_name}` : " · Awaiting transporter assignment"}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {isBuyer && delivery.status === "delivered" && (
+                      <Link href={`/deliveries/${delivery.id}`} className="rounded-full bg-agro-green px-3 py-1.5 text-xs font-semibold text-white">Confirm receipt</Link>
+                    )}
+                    <Link href={`/deliveries/${delivery.id}`} className="rounded-full border border-agro-green/25 px-3 py-1.5 text-xs font-semibold text-agro-green">{isBuyer && delivery.status === "delivered" ? "Track / report issue" : "Open delivery"}</Link>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <DetailRow label="Pickup" value={delivery.pickup_location} />
+                  <DetailRow label="Destination" value={delivery.delivery_location} />
+                  <DetailRow label="Delivery fee" value={formatMoney(delivery.delivery_fee, delivery.currency)} />
+                  <DetailRow label="Expected delivery" value={formatDateTime(delivery.expected_delivery_date)} />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-deep-navy/60">No delivery request has been created for this order yet.</p>
+                {(isFarmer || isBuyer || activeRole === "cooperative") && order.payment_status === "paid" && !["cancelled","refunded","completed","delivered"].includes(order.status) && (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setArrangeOpen(true)} className="rounded-full bg-agro-green px-4 py-2 text-sm font-semibold text-white">Find transporter / Arrange delivery</button>
+                    <Link href={activeRole === "cooperative" ? "/cooperatives/dashboard/deliveries" : "/farmer/deliveries"} className="rounded-full border border-deep-navy/20 px-4 py-2 text-sm font-semibold text-deep-navy/70">View deliveries</Link>
+                  </div>
+                )}
+              </div>
             )}
           </Section>
 
@@ -611,8 +657,22 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
             </p>
             <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
               <DetailRow label="Listing" value={order.listing?.title ?? order.item?.title ?? null} />
-              <DetailRow label="Farmer" value={order.farmer?.display_name ?? null} />
+              <DetailRow label="Seller" value={order.seller_type === "COOPERATIVE" ? "Cooperative" : (order.farmer?.display_name ?? null)} />
+              {order.seller_type !== "COOPERATIVE" && <DetailRow label="Farmer" value={order.farmer?.display_name ?? null} />}
               <DetailRow label="Buyer" value={order.buyer?.display_name ?? null} />
+              {order.seller_type === "COOPERATIVE" && order.farmer_allocations && order.farmer_allocations.length > 0 && (
+                <div className="sm:col-span-2 lg:col-span-1">
+                  <dt className="text-xs text-deep-navy/50">Farmer allocations</dt>
+                  <dd className="mt-1 space-y-1 text-sm font-semibold text-deep-navy">
+                    {order.farmer_allocations.map((a) => (
+                      <div key={a.id} className="rounded-lg bg-soft-bg px-3 py-2">
+                        <span>{a.farmer_display_name}</span>
+                        <span className="text-deep-navy/55"> · {Number(a.quantity).toLocaleString()} {a.unit}</span>
+                      </div>
+                    ))}
+                  </dd>
+                </div>
+              )}
               <DetailRow label="Delivery terms" value={order.delivery_terms} />
               <DetailRow label="Delivery location" value={order.delivery_location} />
               <DetailRow label="Delivery date" value={order.delivery_date} />
@@ -663,6 +723,18 @@ export default function OrderDetailClient({ orderId }: { orderId: string }) {
           </section>
         </div>
       </div>
+      {arrangeOpen && token && order && (
+        <DeliveryRequestDialog
+          token={token}
+          initialOrderId={order.id}
+          onClose={() => setArrangeOpen(false)}
+          onCreated={() => {
+            setArrangeOpen(false);
+            setActionNotice("Delivery request created.");
+            setRetryKey((k) => k + 1);
+          }}
+        />
+      )}
     </div>
   );
 }
