@@ -388,11 +388,12 @@ export default function OfferDetailClient({ offerId }: { offerId: string }) {
                 </p>
               </div>
               <div className="rounded-xl border border-deep-navy/8 bg-soft-bg px-3 py-2.5">
-                <p className="text-xs text-deep-navy/50">Farmer</p>
+                <p className="text-xs text-deep-navy/50">{offer.cooperative_id ? "Seller (Cooperative)" : "Farmer"}</p>
                 <p className="mt-0.5 text-sm font-semibold text-deep-navy">
-                  {offer.farmer?.display_name ?? "Farmer"}
-                  {isFarmer && " (you)"}
+                  {offer.cooperative_id ? "Cooperative seller" : (offer.farmer?.display_name ?? "Farmer")}
+                  {!offer.cooperative_id && isFarmer && " (you)"}
                 </p>
+                {offer.cooperative_id && <p className="mt-1 text-xs text-deep-navy/50">Cooperative-managed listing. Farmer allocations are recorded at order level.</p>}
               </div>
             </div>
             <p className="mt-3 text-xs text-deep-navy/55">
