@@ -70,6 +70,9 @@ import * as createInventoryMovementsAndQuality from "./20261209000005-create-inv
 // Cooperative Upgrade Phase 6 — Unified Marketplace
 import * as addSellerTypeToProduceListings from "./20261209000006-add-seller-type-to-produce-listings.js";
 import * as createCooperativeListingTables from "./20261209000007-create-cooperative-listing-tables.js";
+// Cooperative Upgrade Phase 7 — Enquiries, Offers, Orders, Allocations
+import * as phase7CooperativeEnquiriesOrders from "./20261211000001-phase7-cooperative-enquiries-orders.js";
+import * as createBuyerEnquiries from "./20261211000002-create-buyer-enquiries.js";
 
 export const migrations = [
   { name: "20261102000001-create-roles", ...createRoles },
@@ -323,5 +326,13 @@ export const migrations = [
   {
     name: "20261209000007-create-cooperative-listing-tables",
     ...createCooperativeListingTables,
+  },
+  {
+    name: "20261211000001-phase7-cooperative-enquiries-orders",
+    ...phase7CooperativeEnquiriesOrders,
+  },
+  {
+    name: "20261211000002-create-buyer-enquiries",
+    ...createBuyerEnquiries,
   },
 ];
