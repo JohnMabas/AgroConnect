@@ -244,9 +244,12 @@ export default function CooperativeDashboardPage() {
       )}
 
       <section className="rounded-2xl border border-deep-navy/10 bg-white p-6 shadow-sm">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">Agent Management</h2>
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-deep-navy/50">Marketplace Operations</h2>
         <div className="flex flex-wrap gap-3 text-sm">
-          <Link href="/cooperatives/agents" className="rounded-full bg-agro-green px-4 py-2 font-semibold text-white">Open Agent Management</Link>
+          <Link href="/cooperatives/dashboard/enquiries" className="rounded-full bg-agro-green px-4 py-2 font-semibold text-white">Buyer Enquiries</Link>
+          <Link href="/cooperatives/dashboard/orders" className="rounded-full border border-agro-green/30 px-4 py-2 font-semibold text-agro-green">Orders / Sales</Link>
+          <Link href="/cooperatives/dashboard/listings" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Listings</Link>
+          <Link href="/cooperatives/agents" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Agent Management</Link>
           <Link href="/cooperatives/membership" className="rounded-full border border-deep-navy/20 px-4 py-2 font-semibold text-deep-navy/70">Members</Link>
         </div>
       </section>
@@ -292,6 +295,15 @@ export default function CooperativeDashboardPage() {
           )}
         </dl>
       </section>
+
+      {coop.verification_status === "approved" && (
+        <div className="flex flex-wrap gap-2">
+          <Link href="/cooperatives/dashboard/orders" className="rounded-full bg-agro-green px-4 py-2 text-sm font-semibold text-white">Orders</Link>
+          <Link href="/cooperatives/dashboard/deliveries/arrange" className="rounded-full border border-agro-green/25 px-4 py-2 text-sm font-semibold text-agro-green">Arrange delivery</Link>
+          <Link href="/cooperatives/dashboard/deliveries" className="rounded-full border border-deep-navy/15 px-4 py-2 text-sm font-semibold text-deep-navy/70">Deliveries</Link>
+          <Link href="/cooperatives/dashboard/enquiries" className="rounded-full border border-deep-navy/15 px-4 py-2 text-sm font-semibold text-deep-navy/70">Enquiries</Link>
+        </div>
+      )}
 
       {/* Only show member/agent sections if approved */}
       {coop.verification_status === "approved" && (
