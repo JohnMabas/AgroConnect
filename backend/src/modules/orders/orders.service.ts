@@ -18,6 +18,13 @@ import {
   User,
   sequelize,
 } from "../../database/models/index.js";
+
+import {
+  applyCooperativeAllocationForOrder,
+  buildCooperativeAllocationPlan,
+  getOrderFarmerAllocations,
+  releaseCooperativeAllocationsForOrder,
+} from "./cooperative-order-allocation.service.js";
 import type {
   OrderPaymentStatus,
   OrderStatus,
@@ -136,6 +143,8 @@ export function buildOrderData(row: OrderRow): OrderData {
     order_number: row.order_number,
     offer_id: row.offer_id,
     listing_id: row.listing_id ?? null,
+    cooperative_id: (row as any).cooperative_id ?? null,
+    seller_type: (row as any).seller_type ?? "FARMER",
     buyer_id: row.buyer_id,
     farmer_id: row.farmer_id,
     quantity: Number(row.quantity),
@@ -229,10 +238,28 @@ async function loadOrderRow(
   return order;
 }
 
-function assertParticipant(order: Order, userId: string): void {
-  if (order.buyer_id !== userId && order.farmer_id !== userId) {
-    throw serviceError("Order not found.", "NOT_FOUND");
+async function canManageCoopOrder(userId: string, cooperativeId: string | null | undefined): Promise<boolean> {
+  if (!cooperativeId) return false;
+  const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+  try { await assertCoopPermission(userId, cooperativeId, "marketplace.orders.view"); return true; } catch { return false; }
+}
+
+async function assertParticipant(order: Order, userId: string): Promise<void> {
+  if (order.buyer_id === userId || order.farmer_id === userId) return;
+  if (await canManageCoopOrder(userId, (order as any).cooperative_id)) return;
+  throw serviceError("Order not found.", "NOT_FOUND");
+}
+
+async function assertCanManageOrder(order: Order, userId: string): Promise<"buyer"|"farmer"|"cooperative"> {
+  if (order.buyer_id === userId) return "buyer";
+  const coopId = (order as any).cooperative_id;
+  if (coopId) {
+    const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+    await assertCoopPermission(userId, coopId, "marketplace.orders.manage");
+    return "cooperative";
   }
+  if (order.farmer_id === userId) return "farmer";
+  throw serviceError("Order not found.", "NOT_FOUND");
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -243,186 +270,155 @@ export async function createOrder(
   userId: string,
   input: CreateOrderInput,
 ): Promise<OrderData> {
-  let orderId: string;
+  return createOrderFromAcceptedOffer(userId, input);
+}
 
+export async function createOrderFromAcceptedOfferTx(
+  userId: string,
+  offerId: string,
+  transaction: Transaction,
+): Promise<Order> {
+  const offer = await Offer.findByPk(offerId, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!offer) throw serviceError("Offer not found.", "NOT_FOUND");
+  if (offer.status !== "accepted") {
+    throw serviceError("Only accepted offers can be converted into orders.", "INVALID_OPERATION");
+  }
+
+  const existing = await Order.findOne({ where: { offer_id: offer.id }, transaction, lock: transaction.LOCK.UPDATE });
+  if (existing) return existing;
+
+  if (!offer.listing_id) {
+    throw serviceError("Only listing-based offers can be converted into orders.", "INVALID_OPERATION");
+  }
+
+  const listing = await ProduceListing.findByPk(offer.listing_id, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!listing) throw serviceError("Listing not found.", "NOT_FOUND");
+  if (listing.seller_type !== "COOPERATIVE" && listing.farmer_user_id !== offer.farmer_id) {
+    throw serviceError("The offer's listing no longer belongs to the expected farmer.", "INVALID_OPERATION");
+  }
+  if (listing.status !== "published") throw serviceError("The listing is not available for order creation.", "INVALID_OPERATION");
+  if (listing.expiry_date && listing.expiry_date < todayIsoDate()) throw serviceError("The listing has expired and cannot be ordered.", "INVALID_OPERATION");
+  if (listing.available_from && listing.available_from > todayIsoDate()) throw serviceError("The listing's produce is not yet available.", "INVALID_OPERATION");
+
+  const quantity = normalizeDecimal(offer.quantity, QUANTITY_SCALE);
+  if (compareDecimal(quantity, "0", QUANTITY_SCALE) <= 0) throw serviceError("Order quantity must be greater than zero.", "INVALID_OPERATION");
+  const available = normalizeDecimal(listing.available_quantity ?? 0, QUANTITY_SCALE);
+  if (compareDecimal(quantity, available, QUANTITY_SCALE) > 0) {
+    throw serviceError("The agreed quantity is no longer available in inventory.", "INVALID_OPERATION");
+  }
+
+  const unitPrice = normalizeDecimal(offer.unit_price, PRICE_SCALE);
+  const totalAmount = multiplyDecimal(offer.quantity, QUANTITY_SCALE, offer.unit_price, PRICE_SCALE, AMOUNT_SCALE);
+  if (compareDecimal(totalAmount, "0", AMOUNT_SCALE) <= 0) throw serviceError("Order total must be greater than zero.", "INVALID_OPERATION");
+
+  const reservationExpiresAt = new Date(Date.now() + env.ORDER_RESERVATION_MINUTES * 60 * 1000);
+  const isCooperative = listing.seller_type === "COOPERATIVE" && !!listing.cooperative_id;
+
+  let pricingSnapshot: Record<string, unknown> | null = null;
+  let coopPlan: Awaited<ReturnType<typeof buildCooperativeAllocationPlan>> | null = null;
+  if (isCooperative) {
+    coopPlan = await buildCooperativeAllocationPlan({
+      listing,
+      quantity,
+      unitPrice,
+      currency: offer.currency ?? listing.currency ?? "NGN",
+      transaction,
+    });
+    pricingSnapshot = coopPlan.pricingSnapshot;
+  }
+
+  const order = await Order.create({
+    order_number: buildOrderNumber(),
+    offer_id: offer.id,
+    listing_id: listing.id,
+    cooperative_id: isCooperative ? listing.cooperative_id : null,
+    seller_type: isCooperative ? "COOPERATIVE" : "FARMER",
+    buyer_id: offer.buyer_id,
+    farmer_id: offer.farmer_id,
+    quantity: quantity as unknown as number,
+    unit: offer.unit,
+    unit_price: unitPrice as unknown as number,
+    total_amount: totalAmount as unknown as number,
+    currency: offer.currency ?? listing.currency ?? "NGN",
+    pricing_snapshot: pricingSnapshot,
+    status: "pending_payment",
+    payment_status: "pending",
+    delivery_terms: offer.delivery_terms ?? null,
+    delivery_location: offer.delivery_location ?? null,
+    delivery_date: offer.delivery_date ?? null,
+    buyer_message: offer.buyer_message ?? null,
+    reservation_expires_at: reservationExpiresAt,
+  }, { transaction });
+
+  const item = await OrderItem.create({
+    order_id: order.id,
+    listing_id: listing.id,
+    title: listing.title,
+    quantity: quantity as unknown as number,
+    unit: offer.unit,
+    unit_price: unitPrice as unknown as number,
+    line_total: totalAmount as unknown as number,
+  }, { transaction });
+
+  if (isCooperative && coopPlan) {
+    await applyCooperativeAllocationForOrder({
+      orderId: order.id,
+      orderItemId: item.id,
+      actorUserId: userId,
+      plan: coopPlan,
+      unitPrice,
+      currency: order.currency ?? "NGN",
+      transaction,
+    });
+    await reserveInventoryForOrder(order, listing, transaction, { cooperative: true });
+  } else {
+    await reserveInventoryForOrder(order, listing, transaction);
+  }
+
+  await recordOrderEvent(order.id, "created", userId, null, "pending_payment", {
+    offer_id: offer.id,
+    listing_id: listing.id,
+    seller_type: isCooperative ? "COOPERATIVE" : "FARMER",
+    cooperative_id: isCooperative ? listing.cooperative_id : null,
+    reservation_expires_at: reservationExpiresAt.toISOString(),
+    quantity,
+    unit_price: unitPrice,
+    total_amount: totalAmount,
+    currency: order.currency,
+  }, transaction);
+
+  return order;
+}
+
+export async function createOrderFromAcceptedOffer(
+  userId: string,
+  input: CreateOrderInput,
+): Promise<OrderData> {
+  let orderId: string;
   try {
     orderId = await sequelize.transaction(async (transaction) => {
-      const offer = await Offer.findByPk(input.offer_id, {
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-      if (!offer) {
-        throw serviceError("Offer not found.", "NOT_FOUND");
-      }
-      if (offer.status !== "accepted") {
-        throw serviceError(
-          `Only accepted offers can be converted to an order. This offer is ${offer.status}.`,
-          "INVALID_OPERATION",
-        );
-      }
+      const offer = await Offer.findByPk(input.offer_id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!offer) throw serviceError("Offer not found.", "NOT_FOUND");
       if (offer.buyer_id !== userId) {
-        throw serviceError(
-          "Only the buyer can create an order from an accepted offer.",
-          "FORBIDDEN",
-        );
+        const coopId = (offer as any).cooperative_id;
+        if (coopId) {
+          const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+          await assertCoopPermission(userId, coopId, "marketplace.orders.manage");
+        } else if (offer.farmer_id === userId) {
+          throw serviceError("Only the buyer who made the accepted offer can create the order.", "FORBIDDEN");
+        } else {
+          throw serviceError("Order not found.", "NOT_FOUND");
+        }
       }
-      if (!offer.listing_id) {
-        throw serviceError(
-          "This accepted offer is not linked to a produce listing, so inventory cannot be reserved.",
-          "INVALID_OPERATION",
-        );
-      }
-
-      const existing = await Order.findOne({
-        where: { offer_id: offer.id },
-        transaction,
-      });
-      if (existing) {
-        throw serviceError(
-          "An order has already been created for this offer.",
-          "CONFLICT",
-        );
-      }
-
-      const listing = await ProduceListing.findByPk(offer.listing_id, {
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-      if (!listing) {
-        throw serviceError("Listing not found.", "NOT_FOUND");
-      }
-      if (listing.farmer_user_id !== offer.farmer_id) {
-        throw serviceError(
-          "The offer's listing no longer belongs to the expected farmer.",
-          "INVALID_OPERATION",
-        );
-      }
-      if (listing.status !== "published") {
-        throw serviceError(
-          `The listing is ${listing.status} and cannot accept new orders.`,
-          "INVALID_OPERATION",
-        );
-      }
-
-      const today = todayIsoDate();
-      if (listing.expiry_date && listing.expiry_date < today) {
-        throw serviceError(
-          "The listing's produce has expired and cannot be ordered.",
-          "INVALID_OPERATION",
-        );
-      }
-      if (listing.available_from && listing.available_from > today) {
-        throw serviceError(
-          "The listing's produce is not yet available.",
-          "INVALID_OPERATION",
-        );
-      }
-
-      const quantity = normalizeDecimal(offer.quantity, QUANTITY_SCALE);
-      if (compareDecimal(quantity, "0", QUANTITY_SCALE) <= 0) {
-        throw serviceError(
-          "Order quantity must be greater than zero.",
-          "INVALID_OPERATION",
-        );
-      }
-      const available = normalizeDecimal(
-        listing.available_quantity ?? 0,
-        QUANTITY_SCALE,
-      );
-      if (compareDecimal(quantity, available, QUANTITY_SCALE) > 0) {
-        throw serviceError(
-          "The agreed quantity is no longer available in inventory.",
-          "INVALID_OPERATION",
-        );
-      }
-
-      const unitPrice = normalizeDecimal(offer.unit_price, PRICE_SCALE);
-      const totalAmount = multiplyDecimal(
-        offer.quantity,
-        QUANTITY_SCALE,
-        offer.unit_price,
-        PRICE_SCALE,
-        AMOUNT_SCALE,
-      );
-      if (compareDecimal(totalAmount, "0", AMOUNT_SCALE) <= 0) {
-        throw serviceError(
-          "Order total must be greater than zero.",
-          "INVALID_OPERATION",
-        );
-      }
-
-      const reservationExpiresAt = new Date(
-        Date.now() + env.ORDER_RESERVATION_MINUTES * 60 * 1000,
-      );
-
-      const order = await Order.create(
-        {
-          order_number: buildOrderNumber(),
-          offer_id: offer.id,
-          listing_id: listing.id,
-          buyer_id: offer.buyer_id,
-          farmer_id: offer.farmer_id,
-          quantity: quantity as unknown as number,
-          unit: offer.unit,
-          unit_price: unitPrice as unknown as number,
-          total_amount: totalAmount as unknown as number,
-          currency: offer.currency ?? listing.currency ?? "NGN",
-          status: "pending_payment",
-          payment_status: "pending",
-          delivery_terms: offer.delivery_terms ?? null,
-          delivery_location: offer.delivery_location ?? null,
-          delivery_date: offer.delivery_date ?? null,
-          buyer_message: offer.buyer_message ?? null,
-          reservation_expires_at: reservationExpiresAt,
-        },
-        { transaction },
-      );
-
-      await OrderItem.create(
-        {
-          order_id: order.id,
-          listing_id: listing.id,
-          title: listing.title,
-          quantity: quantity as unknown as number,
-          unit: offer.unit,
-          unit_price: unitPrice as unknown as number,
-          line_total: totalAmount as unknown as number,
-        },
-        { transaction },
-      );
-
-      await reserveInventoryForOrder(order, listing, transaction);
-
-      await recordOrderEvent(
-        order.id,
-        "created",
-        userId,
-        null,
-        "pending_payment",
-        {
-          offer_id: offer.id,
-          listing_id: listing.id,
-          reservation_expires_at: reservationExpiresAt.toISOString(),
-          quantity,
-          unit_price: unitPrice,
-          total_amount: totalAmount,
-          currency: order.currency,
-        },
-        transaction,
-      );
-
+      const order = await createOrderFromAcceptedOfferTx(userId, input.offer_id, transaction);
       return order.id;
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw serviceError(
-        "An order has already been created for this offer.",
-        "CONFLICT",
-      );
+      throw serviceError("An order has already been created for this offer.", "CONFLICT");
     }
     throw error;
   }
-
   return buildOrderData(await loadOrderRow(orderId));
 }
 
@@ -434,21 +430,25 @@ export async function listOrders(
   userId: string,
   filters: ListOrdersQuery,
 ): Promise<PaginatedOrders> {
-  const participant: WhereOptions =
-    filters.role === "buyer"
-      ? { buyer_id: userId }
-      : filters.role === "farmer"
-        ? { farmer_id: userId }
-        : { [Op.or]: [{ buyer_id: userId }, { farmer_id: userId }] };
+  let participant: WhereOptions;
+  if (filters.role === "buyer") participant = { buyer_id: userId };
+  else if (filters.role === "farmer") participant = { farmer_id: userId };
+  else if (filters.role === "cooperative") {
+    if (!filters.cooperative_id) throw serviceError("cooperative_id is required for cooperative orders.", "INVALID_OPERATION");
+    const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+    await assertCoopPermission(userId, filters.cooperative_id, "marketplace.orders.view");
+    participant = { cooperative_id: filters.cooperative_id };
+  } else {
+    participant = { [Op.or]: [{ buyer_id: userId }, { farmer_id: userId }] };
+  }
 
   const where: WhereOptions = { ...participant };
   const mutableWhere = where as Record<string, unknown>;
   if (filters.status) mutableWhere.status = filters.status;
-  if (filters.payment_status) {
-    mutableWhere.payment_status = filters.payment_status;
-  }
+  if (filters.payment_status) mutableWhere.payment_status = filters.payment_status;
   if (filters.listing_id) mutableWhere.listing_id = filters.listing_id;
   if (filters.offer_id) mutableWhere.offer_id = filters.offer_id;
+  if (filters.cooperative_id && filters.role !== "cooperative") mutableWhere.cooperative_id = filters.cooperative_id;
 
   const { rows, count } = await Order.findAndCountAll({
     where,
@@ -475,10 +475,30 @@ export async function listOrders(
 export async function getOrderById(
   userId: string,
   id: string,
-): Promise<OrderData> {
+): Promise<OrderData & { farmer_allocations?: unknown[] }> {
   const order = await loadOrderRow(id);
-  assertParticipant(order, userId);
-  return buildOrderData(order);
+  await assertParticipant(order, userId);
+  const data = buildOrderData(order) as OrderData & { farmer_allocations?: unknown[] };
+  if ((order as any).seller_type === "COOPERATIVE" || (order as any).cooperative_id) {
+    const rows = await getOrderFarmerAllocations(order.id);
+    data.farmer_allocations = rows.map((r) => ({
+      id: r.id,
+      farmer_id: r.farmer_id,
+      farmer_display_name: r.farmer_display_name,
+      farmer_internal_id: r.farmer_internal_id,
+      quantity: Number(r.quantity),
+      unit: r.unit,
+      unit_price: Number(r.unit_price),
+      line_total: Number(r.line_total),
+      currency: r.currency,
+      status: r.status,
+      contribution_id: r.contribution_id,
+      allocation_id: r.allocation_id,
+      batch_id: r.batch_id,
+      authorization_id: r.authorization_id,
+    }));
+  }
+  return data;
 }
 
 export async function getOrderHistory(
@@ -489,7 +509,7 @@ export async function getOrderHistory(
   if (!order) {
     throw serviceError("Order not found.", "NOT_FOUND");
   }
-  assertParticipant(order, userId);
+  await assertParticipant(order, userId);
 
   const events = await OrderEvent.findAll({
     where: { order_id: id },
@@ -513,7 +533,7 @@ export async function getOrderReservation(
   if (!order) {
     throw serviceError("Order not found.", "NOT_FOUND");
   }
-  assertParticipant(order, userId);
+  await assertParticipant(order, userId);
 
   const reservation = await InventoryReservation.findOne({
     where: { order_id: orderId },
@@ -589,16 +609,27 @@ export async function updateOrderStatus(
     if (!order) {
       throw serviceError("Order not found.", "NOT_FOUND");
     }
-    assertParticipant(order, userId);
+    await assertParticipant(order, userId);
 
     const transition = MANUAL_TRANSITIONS[input.status];
-    const expectedActorId =
-      transition.actor === "farmer" ? order.farmer_id : order.buyer_id;
-    if (userId !== expectedActorId) {
-      throw serviceError(
-        `Only the ${transition.actor} can move this order to ${input.status}.`,
-        "FORBIDDEN",
-      );
+    const isCooperativeOrder = !!(order as any).cooperative_id;
+    if (transition.actor === "farmer") {
+      if (isCooperativeOrder) {
+        const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+        await assertCoopPermission(userId, (order as any).cooperative_id, "marketplace.orders.manage");
+      } else if (userId !== order.farmer_id) {
+        throw serviceError(
+          `Only the ${transition.actor} can move this order to ${input.status}.`,
+          "FORBIDDEN",
+        );
+      }
+    } else {
+      if (userId !== order.buyer_id) {
+        throw serviceError(
+          `Only the ${transition.actor} can move this order to ${input.status}.`,
+          "FORBIDDEN",
+        );
+      }
     }
     if (order.status !== transition.from) {
       throw serviceError(
@@ -711,8 +742,17 @@ export async function cancelOrder(
     if (!order) {
       throw serviceError("Order not found.", "NOT_FOUND");
     }
-    assertParticipant(order, userId);
+    // buyer can cancel own; coop staff with manage can cancel cooperative orders
+    if ((order as any).cooperative_id) {
+      if (order.buyer_id !== userId) {
+        const { assertCoopPermission } = await import("../cooperative-staff/cooperative-staff.permissions.service.js");
+        await assertCoopPermission(userId, (order as any).cooperative_id, "marketplace.orders.manage");
+      }
+    } else {
+      await assertParticipant(order, userId);
+    }
 
+    if (order.status === "cancelled") return;
     if (!["pending_payment", "payment_failed"].includes(order.status ?? "")) {
       throw serviceError(
         order.payment_status === "paid"
@@ -724,6 +764,14 @@ export async function cancelOrder(
 
     const previousStatus = order.status ?? "pending_payment";
     await releaseReservationForOrder(order, "order_cancelled", transaction);
+    if ((order as any).seller_type === "COOPERATIVE" || (order as any).cooperative_id) {
+      await releaseCooperativeAllocationsForOrder({
+        orderId: order.id,
+        actorUserId: userId,
+        reason: input.reason,
+        transaction,
+      });
+    }
     await order.update(
       {
         status: "cancelled",
@@ -734,10 +782,7 @@ export async function cancelOrder(
     );
     await Payment.update(
       { status: "abandoned" },
-      {
-        where: { order_id: order.id, status: "pending" },
-        transaction,
-      },
+      { where: { order_id: order.id, status: "pending" }, transaction },
     );
     await recordOrderEvent(
       order.id,
