@@ -125,7 +125,7 @@ function LoginPrompt({ listingId }: { listingId: string }) {
         Sign in to contact the farmer
       </p>
       <p className="mt-1 text-sm text-deep-navy/60">
-        Create a free account or sign in to message farmers, make offers and
+        Create a free account or sign in to message sellers, make offers and
         arrange purchases.
       </p>
       <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
@@ -214,6 +214,12 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
     setContacting(true);
     setContactError("");
     try {
+      if (listing.seller_type === "COOPERATIVE") {
+        const { enquiriesApi } = await import("@/lib/api");
+        const res: any = await enquiriesApi.create(token, { listing_id: listing.id, message: `Hello, I am interested in ${listing.title}.` });
+        const conversationId = res?.data?.conversation?.id;
+        if (conversationId) { router.push(`/messages/${conversationId}`); return; }
+      }
       const conversationId = await resolveConversationForContext(token, {
         participant_user_id: listing.farmer_user_id,
         listing_id: listing.id,
@@ -603,7 +609,7 @@ export default function MarketplaceListingClient({ listingId }: { listingId: str
                         >
                           <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
                         </svg>
-                        {contacting ? "Opening conversation…" : "Contact Farmer"}
+                        {contacting ? "Opening conversation…" : "Contact Seller"}
                       </button>
                       {canMakeOffer && (
                         <Link
