@@ -218,28 +218,24 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
   });
 
   useEffect(() => {
-    if (!token || !needsTransporters) return;
+    if (!token || !needsTransporters || !delivery?.order_id) return;
     const timer = window.setTimeout(async () => {
       try {
-        const res = await transporterApi.listAvailable(token, { limit: 50 });
+        const res = await deliveriesApi.getAvailableTransportersForOrder(token, delivery.order_id);
         setTransporters(res.data.transporters);
       } catch {
-        setTransporters([]);
+        try {
+          const res = await transporterApi.listAvailable(token, { limit: 50 });
+          setTransporters(res.data.transporters);
+        } catch {
+          setTransporters([]);
+        }
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token, needsTransporters, deliveryId]);
+  }, [token, needsTransporters, delivery?.order_id, deliveryId]);
 
-  const candidates = useMemo(() => {
-    const location = delivery?.delivery_location?.trim().toLowerCase() ?? "";
-    if (!location) return transporters;
-    return transporters.filter((transporter) =>
-      transporter.coverage_areas.some((area) => {
-        const normalized = area.trim().toLowerCase();
-        return location.includes(normalized) || normalized.includes(location);
-      }),
-    );
-  }, [transporters, delivery?.delivery_location]);
+  const candidates = useMemo(() => transporters, [transporters]);
 
   const transporterOptions = candidates.map((transporter) => ({
     value: transporter.user_id,
@@ -618,8 +614,7 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
                 {permissions.canAssign ? "Assign transporter" : "Reassign transporter"}
               </h2>
               <p className="mt-1 text-xs text-deep-navy/55">
-                Only approved, available transporters covering the delivery location
-                can be assigned.
+                Showing approved, available transporters matched to this order/location with no active conflicting assignment.
               </p>
               <div className="mt-4">
                 {candidates.length === 0 ? (

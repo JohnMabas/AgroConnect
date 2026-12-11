@@ -164,12 +164,17 @@ export function deliveryPermissions(
     roles.includes("buyer") && delivery.buyer_id === user.id ||
     roles.includes("farmer") && delivery.farmer_id === user.id;
 
+  const canManageDelivery =
+    isAdmin ||
+    (roles.includes("farmer") && delivery.farmer_id === user.id) ||
+    roles.includes("cooperative");
+
   return {
     isAdmin,
     isAssignedTransporter,
-    canAssign: isAdmin && delivery.status === "pending",
+    canAssign: canManageDelivery && delivery.status === "pending",
     canReassign:
-      isAdmin &&
+      canManageDelivery &&
       (delivery.status === "assigned" || delivery.status === "accepted"),
     canAccept: isAssignedTransporter && delivery.status === "assigned",
     canDecline: isAssignedTransporter && delivery.status === "assigned",
@@ -202,5 +207,6 @@ export function deliveryBackHref(user: SafeUser | null): string {
   if (roles.includes("admin")) return "/admin/deliveries";
   if (roles.includes("transporter")) return "/transporter/deliveries";
   if (roles.includes("buyer")) return "/buyer/deliveries";
+  if (roles.includes("cooperative")) return "/cooperatives/dashboard/orders";
   return "/farmer/deliveries";
 }
