@@ -995,8 +995,8 @@ export async function requestRefund(
         amount,
         currency: lockedPayment.currency,
         status: "pending",
-        customer_note: input.customer_note ?? null,
-        merchant_note: input.merchant_note ?? null,
+        customer_note: (input as any).customer_note ?? input.reason ?? null,
+        merchant_note: (input as any).merchant_note ?? null,
       },
       { transaction },
     );
@@ -1024,11 +1024,11 @@ export async function requestRefund(
       transaction: payment.reference,
       amount: Number(refund.amount),
       currency: refund.currency,
-      ...(input.customer_note
-        ? { customer_note: input.customer_note }
+      ...((input as any).customer_note
+        ? { customer_note: (input as any).customer_note }
         : {}),
-      ...(input.merchant_note
-        ? { merchant_note: input.merchant_note }
+      ...((input as any).merchant_note
+        ? { merchant_note: (input as any).merchant_note }
         : {}),
     });
 
