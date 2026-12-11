@@ -7,18 +7,21 @@ import {
   type ApiError,
   type CreateDeliveryPayload,
   type OrderData,
+  type TransporterProfileData,
 } from "@/lib/api";
 import { ACTIVE_DELIVERY_STATUSES } from "@/lib/delivery";
 import { Button, Input, Select, Textarea } from "@/components/ui";
 
 interface DeliveryRequestDialogProps {
   token: string;
+  initialOrderId?: string | null;
   onClose: () => void;
   onCreated: () => void;
 }
 
 interface FormState {
   order_id: string;
+  transporter_id: string;
   pickup_location: string;
   delivery_location: string;
   pickup_latitude: string;
@@ -37,6 +40,7 @@ interface FormState {
 
 const EMPTY_FORM: FormState = {
   order_id: "",
+  transporter_id: "",
   pickup_location: "",
   delivery_location: "",
   pickup_latitude: "",
@@ -85,6 +89,7 @@ function parseOptionalCoordinate(
 function orderToForm(order: OrderData): FormState {
   return {
     order_id: order.id,
+    transporter_id: "",
     pickup_location: "",
     delivery_location: order.delivery_location ?? "",
     pickup_latitude: "",
@@ -105,12 +110,15 @@ function orderToForm(order: OrderData): FormState {
 
 export function DeliveryRequestDialog({
   token,
+  initialOrderId = null,
   onClose,
   onCreated,
 }: DeliveryRequestDialogProps) {
   const [orders, setOrders] = useState<OrderData[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [transporters, setTransporters] = useState<TransporterProfileData[]>([]);
+  const [transportersLoading, setTransportersLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -142,7 +150,28 @@ export function DeliveryRequestDialog({
             order.payment_status === "paid" &&
             !busyOrderIds.has(order.id),
         );
+
+        if (initialOrderId && !eligible.some((o) => o.id === initialOrderId)) {
+          try {
+            const orderRes = await ordersApi.get(token, initialOrderId);
+            const order = orderRes.data.order;
+            if (
+              ELIGIBLE_ORDER_STATUSES.has(order.status) &&
+              order.payment_status === "paid" &&
+              !busyOrderIds.has(order.id)
+            ) {
+              eligible.unshift(order);
+            }
+          } catch {
+            // ignore; user may not have access
+          }
+        }
+
         setOrders(eligible);
+        if (initialOrderId) {
+          const selected = eligible.find((item) => item.id === initialOrderId);
+          if (selected) setForm(orderToForm(selected));
+        }
       } catch (err) {
         setError((err as ApiError).message || "Failed to load eligible orders.");
       } finally {
@@ -150,7 +179,7 @@ export function DeliveryRequestDialog({
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, initialOrderId]);
 
   const orderOptions = useMemo(
     () =>
@@ -169,8 +198,23 @@ export function DeliveryRequestDialog({
   function handleOrderChange(orderId: string) {
     const order = orders.find((item) => item.id === orderId);
     setForm(order ? orderToForm(order) : EMPTY_FORM);
+    setTransporters([]);
     setError("");
   }
+
+  useEffect(() => {
+    if (!form.order_id) {
+      setTransporters([]);
+      return;
+    }
+    let cancelled = false;
+    setTransportersLoading(true);
+    deliveriesApi.getAvailableTransportersForOrder(token, form.order_id)
+      .then((res) => { if (!cancelled) setTransporters(res.data.transporters ?? []); })
+      .catch((err) => { if (!cancelled) setError((err as ApiError).message || "Failed to load available transporters."); })
+      .finally(() => { if (!cancelled) setTransportersLoading(false); });
+    return () => { cancelled = true; };
+  }, [token, form.order_id]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -245,6 +289,7 @@ export function DeliveryRequestDialog({
 
     const payload: CreateDeliveryPayload = {
       order_id: form.order_id,
+      transporter_id: form.transporter_id || undefined,
       pickup_location: form.pickup_location.trim(),
       delivery_location: form.delivery_location.trim(),
       pickup_latitude: pickupLatitude.value ?? undefined,
@@ -354,6 +399,43 @@ export function DeliveryRequestDialog({
                 options={orderOptions}
                 placeholder="Select a paid order"
               />
+
+              <div>
+                <p className="mb-1.5 block text-sm font-medium text-deep-navy">Transporter (optional)</p>
+                {form.order_id ? (
+                  transportersLoading ? (
+                    <p className="text-sm text-deep-navy/55">Loading available transporters…</p>
+                  ) : transporters.length === 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                      No approved available transporter matches this delivery location right now. You can still create the request and assign later.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <label className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 ${form.transporter_id === "" ? "border-agro-green bg-agro-green/5" : "border-deep-navy/10"}`}>
+                        <input type="radio" name="transporter" checked={form.transporter_id === ""} onChange={() => update("transporter_id", "")} className="mt-1" />
+                        <span>
+                          <span className="block text-sm font-semibold text-deep-navy">Assign later</span>
+                          <span className="block text-xs text-deep-navy/55">Create the delivery request without selecting a transporter.</span>
+                        </span>
+                      </label>
+                      {transporters.map((t) => (
+                        <label key={t.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 ${form.transporter_id === t.user_id ? "border-agro-green bg-agro-green/5" : "border-deep-navy/10"}`}>
+                          <input type="radio" name="transporter" checked={form.transporter_id === t.user_id} onChange={() => update("transporter_id", t.user_id)} className="mt-1" />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-semibold text-deep-navy">{t.business_name}</span>
+                            <span className="block text-xs text-deep-navy/55">
+                              {(t.coverage_areas ?? []).slice(0,3).join(", ") || t.operating_location || "Coverage available"}
+                              {t.vehicle_type ? ` · ${t.vehicle_type}` : ""}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )
+                ) : (
+                  <p className="text-sm text-deep-navy/55">Select an order to see matching transporters.</p>
+                )}
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   id="pickup-location"
