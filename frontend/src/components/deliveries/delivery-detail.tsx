@@ -614,12 +614,12 @@ export function DeliveryDetail({ deliveryId }: { deliveryId: string }) {
                 {permissions.canAssign ? "Assign transporter" : "Reassign transporter"}
               </h2>
               <p className="mt-1 text-xs text-deep-navy/55">
-                Showing approved, available transporters matched to this order/location with no active conflicting assignment.
+                Showing all approved, available transporters (any location). Location is shown for info only; confirm distance/fee before assignment.
               </p>
               <div className="mt-4">
                 {candidates.length === 0 ? (
                   <p className="text-sm text-amber-700">
-                    No available transporter covers this delivery location.
+                    No approved, available transporter is currently registered.
                   </p>
                 ) : (
                   <>

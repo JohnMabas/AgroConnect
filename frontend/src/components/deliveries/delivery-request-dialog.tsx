@@ -407,7 +407,7 @@ export function DeliveryRequestDialog({
                     <p className="text-sm text-deep-navy/55">Loading available transporters…</p>
                   ) : transporters.length === 0 ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                      No approved available transporter matches this delivery location right now. You can still create the request and assign later.
+                      No approved, available transporter is currently registered. You can still create the request and assign later.
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -424,9 +424,12 @@ export function DeliveryRequestDialog({
                           <span className="min-w-0">
                             <span className="block text-sm font-semibold text-deep-navy">{t.business_name}</span>
                             <span className="block text-xs text-deep-navy/55">
-                              {(t.coverage_areas ?? []).slice(0,3).join(", ") || t.operating_location || "Coverage available"}
+                              {(t.operating_location || (t.coverage_areas ?? [])[0] || "Location not set")}
                               {t.vehicle_type ? ` · ${t.vehicle_type}` : ""}
+                              {t.vehicle_capacity ? ` · ${t.vehicle_capacity}` : ""}
+                              {" · Fee: Request quotation"}
                             </span>
+                            <span className="mt-1 block text-[11px] text-deep-navy/45">Location shown for info only; you can select any eligible transporter.</span>
                           </span>
                         </label>
                       ))}

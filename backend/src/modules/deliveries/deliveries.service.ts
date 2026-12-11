@@ -531,9 +531,7 @@ export async function createDelivery(
         if (!profile || profile.approval_status !== "approved" || profile.availability_status !== "available") {
           throw serviceError("Selected transporter is not approved and available.", "INVALID_OPERATION");
         }
-        if (!transporterCoversLocation(profile.coverage_areas, deliveryLocation)) {
-          throw serviceError("Selected transporter does not cover the delivery location.", "INVALID_OPERATION");
-        }
+        // Location is informational only; do not block eligible transporters by coverage.
         // Prevent conflicting active assignment.
         const active = await Delivery.findOne({
           where: { transporter_id: input.transporter_id, status: { [Op.in]: ["assigned", "accepted", "picked_up", "in_transit"] } },
@@ -851,7 +849,6 @@ export async function listAvailableTransportersForOrder(
   if (!ELIGIBLE_ORDER_STATUSES.includes(orderStatus) || order.payment_status !== "paid") {
     return [];
   }
-  const deliveryLocation = order.delivery_location ?? "";
   const rows = (await TransporterProfile.findAll({
     where: { approval_status: "approved", availability_status: "available" },
     include: [{ model: User, as: "user", attributes: ["id", "display_name", "status"], required: true, where: { status: "active" } }],
@@ -865,9 +862,9 @@ export async function listAvailableTransportersForOrder(
     raw: true,
   }) as any[] : [];
   const busySet = new Set(busy.map((b) => b.transporter_id));
+  // Location is informational only; do not hide eligible transporters by location.
   return rows
     .filter((r) => !busySet.has(r.user_id))
-    .filter((r) => !deliveryLocation || transporterCoversLocation(r.coverage_areas, deliveryLocation))
     .map((r) => buildTransporterProfileData(r));
 }
 
@@ -1018,12 +1015,7 @@ export async function assignTransporter(
         "INVALID_OPERATION",
       );
     }
-    if (!transporterCoversLocation(profile.coverage_areas, delivery.delivery_location)) {
-      throw serviceError(
-        "The selected transporter does not cover the delivery location.",
-        "INVALID_OPERATION",
-      );
-    }
+    // Location is informational only; do not block eligible transporters by coverage.
 
     const active = await Delivery.findOne({
       where: { transporter_id: transporterId, id: { [Op.ne]: delivery.id }, status: { [Op.in]: ["assigned", "accepted", "picked_up", "in_transit"] } },

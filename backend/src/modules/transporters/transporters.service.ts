@@ -315,11 +315,8 @@ export async function listAvailableTransporters(
     ],
   })) as TransporterProfileRow[];
 
-  const filtered = filters.location
-    ? rows.filter((row) =>
-        transporterCoversLocation(row.coverage_areas, filters.location!),
-      )
-    : rows;
+  // Location is informational only; do not hide eligible transporters by location.
+  const filtered = rows;
 
   const total = filtered.length;
   const start = (filters.page - 1) * filters.limit;
